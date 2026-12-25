@@ -1,0 +1,191 @@
+// =====================================================================
+// js/store.js — State, Migrations, Monotonic IDs, Recipes & Live Sync
+// Uses plain globals instead of ES module imports so the app works
+// over BOTH file:// double-click and http:// hosting with zero build step.
+// =====================================================================
+const STORAGE_KEY = "restaurant_bundal_v4";
+const LEGACY_KEYS = ["restaurant_bundal_v3", "restaurant_bundal_v2"];
+const SETTINGS_KEY = "restaurant_bundal_settings_v2";
+const CHANNEL_NAME = "restaurant_bundal_sync_v1";
+
+const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+const ROLE_CONFIG = {
+  owner: {
+    label: "Owner",
+    landing: "overview",
+    views: ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai", "ecosystem"]
+  },
+  captain: {
+    label: "Captain",
+    landing: "tables",
+    views: ["tables", "orders", "kitchen", "team", "ai"]
+  },
+  chef: {
+    label: "Chef",
+    landing: "kitchen",
+    views: ["kitchen", "stock", "menu", "team", "ai"]
+  },
+  cashier: {
+    label: "Cashier",
+    landing: "billing",
+    views: ["billing", "khata", "tables", "overview", "ai"]
+  }
+};
+
+function defaultSettings() {
+  return {
+    geminiKey: "",
+    geminiModel: "gemini-2.5-flash"
+  };
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem("restaurant_bundal_settings_v1");
+    if (raw) return { ...defaultSettings(), ...JSON.parse(raw) };
+  } catch (e) {}
+  return defaultSettings();
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+function getItemRecipe(menuItem) {
+  if (Array.isArray(menuItem?.recipe) && menuItem.recipe.length) {
+    return menuItem.recipe;
+  }
+  if (menuItem?.stockKey) {
+    return [{ stockId: menuItem.stockKey, qty: Number(menuItem.stockUse || 0.2) }];
+  }
+  return [];
+}
+
+function normalizeState(parsed) {
+  const base = structuredClone(SEED_DATA);
+  const merged = { ...base, ...parsed };
+  merged.restaurant = { ...base.restaurant, ...(parsed.restaurant || {}) };
+  merged.counters = {
+    kot: Math.max(base.counters.kot, Number(parsed?.counters?.kot || 0)),
+    inv: Math.max(base.counters.inv, Number(parsed?.counters?.inv || 0))
+  };
+  merged.kots = (merged.kots || base.kots).map(k => ({
+    orderType: "Dine-In",
+    createdAt: k.createdAt || Date.now(),
+    ...k
+  }));
+  merged.tables = (merged.tables || base.tables).map(t => ({ reservedFor: "", ...t }));
+  merged.menu = (merged.menu || base.menu).map(m => {
+    const recipe = getItemRecipe(m);
+    return { photo: "", ...m, recipe, stockKey: recipe[0]?.stockId || m.stockKey || "S1", stockUse: recipe[0]?.qty || m.stockUse || 0.2 };
+  });
+  merged.stock = (merged.stock || base.stock).map(s => ({ phone: "919825011223", ...s }));
+  merged.khata = merged.khata || base.khata;
+  merged.staff = merged.staff || base.staff;
+  merged.tasks = merged.tasks || base.tasks;
+  merged.supplierBills = merged.supplierBills || base.supplierBills;
+  merged.hourlyBaseline = merged.hourlyBaseline || base.hourlyBaseline;
+  merged.cancelledCount = Number(merged.cancelledCount || 0);
+  return merged;
+}
+
+function loadState() {
+  try {
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      for (const k of LEGACY_KEYS) {
+        raw = localStorage.getItem(k);
+        if (raw) break;
+      }
+    }
+    if (raw) return normalizeState(JSON.parse(raw));
+  } catch (e) {
+    console.warn("Failed to load localStorage state", e);
+  }
+  return structuredClone(SEED_DATA);
+}
+
+function saveState(eventLabel = "state_update", soundType = null) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (typeof updateBadges === "function") updateBadges();
+  if (syncChannel) {
+    syncChannel.postMessage({ type: eventLabel, sound: soundType, ts: Date.now() });
+  }
+}
+
+function nextKotId() {
+  const id = `KOT-${String(state.counters.kot).padStart(3, "0")}`;
+  state.counters.kot += 1;
+  return id;
+}
+
+function nextInvId() {
+  const id = `INV-2026-${String(state.counters.inv).padStart(3, "0")}`;
+  state.counters.inv += 1;
+  return id;
+}
+
+function getDishAvailability(menuItem, extraQtyInCart = 0) {
+  const recipe = getItemRecipe(menuItem);
+  if (!recipe.length) return { available: true, missing: [], maxPlates: 99 };
+  const missing = [];
+  let maxPlates = Infinity;
+  for (const r of recipe) {
+    const stock = state.stock.find(s => s.id === r.stockId);
+    if (!stock) continue;
+    const needed = r.qty * (extraQtyInCart + 1);
+    const plates = r.qty > 0 ? Math.floor((stock.qty + 1e-9) / r.qty) : 99;
+    maxPlates = Math.min(maxPlates, plates);
+    if (stock.qty + 1e-9 < needed) {
+      missing.push(stock.name);
+    }
+  }
+  return {
+    available: missing.length === 0,
+    missing,
+    maxPlates: maxPlates === Infinity ? 99 : Math.max(0, maxPlates)
+  };
+}
+
+function deductRecipeForItems(items) {
+  items.forEach(item => {
+    const menuItem = state.menu.find(m => m.id === item.menuId);
+    const recipe = menuItem ? getItemRecipe(menuItem) : (item.recipe || (item.stockKey ? [{ stockId: item.stockKey, qty: item.stockUse || 0.2 }] : []));
+    recipe.forEach(r => {
+      const s = state.stock.find(st => st.id === r.stockId);
+      if (s) s.qty = Math.max(0, +(s.qty - r.qty * item.qty).toFixed(2));
+    });
+  });
+}
+
+function restoreRecipeForItems(items) {
+  items.forEach(item => {
+    const menuItem = state.menu.find(m => m.id === item.menuId);
+    const recipe = menuItem ? getItemRecipe(menuItem) : [];
+    recipe.forEach(r => {
+      const s = state.stock.find(st => st.id === r.stockId);
+      if (s) s.qty = +(s.qty + r.qty * item.qty).toFixed(2);
+    });
+  });
+}
+
+function getTableTotal(tableId) {
+  return state.kots
+    .filter(k => k.tableId === tableId && k.status !== "billed" && k.status !== "cancelled")
+    .reduce((sum, k) => sum + k.items.reduce((s, i) => s + i.qty * i.price, 0), 0);
+}
+
+function getLowStockItems() {
+  return state.stock.filter(s => s.qty <= s.minQty);
+}
+
+function getRecipeCost(menuItem) {
+  const recipe = getItemRecipe(menuItem);
+  if (!recipe.length) return Number(menuItem.cost || 0);
+  const sum = recipe.reduce((acc, r) => {
+    const s = state.stock.find(st => st.id === r.stockId);
+    return acc + (s?.unitCost || 0) * r.qty;
+  }, 0);
+  return sum > 0 ? Math.round(sum) : Number(menuItem.cost || 0);
+}
