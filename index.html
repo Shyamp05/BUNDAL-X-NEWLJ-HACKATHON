@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Bundal — All your restaurant software on one platform</title>
+  <meta name="description" content="Restaurant Bundal OS for Bundals x New LJ Hackathon: Voice Hinglish commands, live 2-screen sync, real UPI & Table QR, Google AI Studio Multimodal Bill OCR, multi-ingredient recipes, Khata, Z-Report, and Team Tasks." />
+  <meta name="theme-color" content="#15171A" />
+  <meta property="og:title" content="Restaurant Bundal — All-in-one Restaurant OS" />
+  <meta property="og:image" content="./bundals.com-assets/images/image-23.jpg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./bundals.com-assets/images/image-24.png" />
+  <link rel="apple-touch-icon" href="./bundals.com-assets/images/image-26.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Guest Self-Order QR Mode Root (shown only on #guest?table=T4) -->
+  <div id="guestRoot" class="guest-shell hidden"></div>
+
+  <!-- Main Staff OS Shell -->
+  <div class="app-shell" id="staffShell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="brand" onclick="switchView('overview')" style="cursor:pointer;">
+        <div class="brand-mark-wrap">
+          <img class="brand-mark-img" src="./bundals.com-assets/images/image-1.png" alt="Bundals" />
+          <img class="brand-chef-dot" src="./bundals.com-assets/images/image-17.webp" alt="Restaurant Chef" />
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Restaurant Bundal</span>
+          <span class="brand-sub" id="sidebarBranch">Spice Route Kitchen</span>
+        </div>
+      </div>
+
+      <!-- Real Role-Based Access Switcher -->
+      <div class="role-box" role="group" aria-label="Active staff role">
+        <div class="nav-label" style="padding:0 0 5px;">Active Role</div>
+        <div class="role-pills" id="rolePills">
+          <button type="button" class="role-pill active" data-role="owner" aria-pressed="true" onclick="setRole('owner')">Owner</button>
+          <button type="button" class="role-pill" data-role="captain" aria-pressed="false" onclick="setRole('captain')">Captain</button>
+          <button type="button" class="role-pill" data-role="chef" aria-pressed="false" onclick="setRole('chef')">Chef</button>
+          <button type="button" class="role-pill" data-role="cashier" aria-pressed="false" onclick="setRole('cashier')">Cashier</button>
+        </div>
+      </div>
+
+      <div class="nav-group" data-group="workspace">
+        <div class="nav-label">Workspace</div>
+        <button class="nav-item active" data-view="overview"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-49.svg" alt="" />Overview</span></button>
+        <button class="nav-item" data-view="tables"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-180.svg" alt="" />Tables</span><span class="nav-badge" id="badge-tables">0</span></button>
+        <button class="nav-item" data-view="orders"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-43.svg" alt="" />KOT &amp; Orders</span><span class="nav-badge" id="badge-orders">0</span></button>
+        <button class="nav-item" data-view="kitchen"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-141.svg" alt="" />Kitchen Screen</span><span class="nav-badge" id="badge-kitchen">0</span></button>
+      </div>
+
+      <div class="nav-group" data-group="money">
+        <div class="nav-label">Money &amp; Stock</div>
+        <button class="nav-item" data-view="menu"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-52.svg" alt="" />Menu</span></button>
+        <button class="nav-item" data-view="billing"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-47.svg" alt="" />Billing &amp; UPI</span><span class="nav-badge" id="badge-billing">0</span></button>
+        <button class="nav-item" data-view="khata"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-51.svg" alt="" />Khata Ledger</span><span class="nav-badge soft" id="badge-khata">0</span></button>
+        <button class="nav-item" data-view="stock"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-46.svg" alt="" />Stock &amp; Bills</span><span class="nav-badge" id="badge-stock">0</span></button>
+      </div>
+
+      <div class="nav-group" data-group="team">
+        <div class="nav-label">Team &amp; Intelligence</div>
+        <button class="nav-item" data-view="team"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-90.svg" alt="" />Team &amp; Tasks</span><span class="nav-badge soft" id="badge-tasks">0</span></button>
+        <button class="nav-item" data-view="ai"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-66.svg" alt="" />Bundal AI</span></button>
+        <button class="nav-item" data-view="ecosystem"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-147.svg" alt="" />Brand &amp; Tech</span><span class="nav-badge soft">396</span></button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-head">
+          <img class="sidebar-footer-mascot" src="./bundals.com-assets/images/image-19.webp" alt="Bundals mascot" />
+          <div>
+            <div class="sidebar-footer-title">Live Sync · ₹0 Cost</div>
+            <div class="sidebar-footer-sub" id="syncStatusSub">Offline-first · Ready</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:6px 8px; font-size:11.5px;" onclick="openSecondScreen('kitchen')">2nd KDS</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:6px 8px; font-size:11.5px;" onclick="confirmResetDemo()">Reset</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileMenu()"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <div class="topbar-title-wrap">
+            <h1 class="page-title" id="pageTitle">Overview</h1>
+            <span class="topbar-crumb" id="pageCrumb">Spice Route Kitchen · All apps in one box</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="cmd-trigger hide-md" onclick="openCommandModal()" aria-label="Open Say it once command bar">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="2"/><path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>Say it once…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button type="button" class="icon-circle-btn" id="soundToggleBtn" onclick="toggleSound()" aria-label="Toggle kitchen chimes and voice" aria-pressed="true" title="Kitchen Chime &amp; Voice Callouts">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 8h3l4-4v12l-4-4H3V8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 7.5a3.5 3.5 0 010 5M15.8 5.2a6.8 6.8 0 010 9.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="icon-circle-btn hide-sm" onclick="openModal('settingsModal')" aria-label="Open restaurant and Google AI Studio settings" title="Settings, UPI ID &amp; Google AI Studio Key">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <span class="live-pill hide-sm"><span class="live-dot"></span> Live Sync</span>
+          <button type="button" class="btn btn-accent btn-sm" onclick="switchView('orders')">+ Order</button>
+        </div>
+      </header>
+
+      <main class="content" id="viewContainer"></main>
+    </div>
+  </div>
+
+  <!-- "Say it once. It gets done." Command & Voice Modal (Ctrl+K) -->
+  <div class="modal-backdrop" id="commandModal" role="dialog" aria-modal="true" aria-label="Say it once command bar" onclick="if(event.target===this) closeModal('commandModal')">
+    <div class="modal modal-wide" style="max-width:650px;">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img class="modal-icon" src="./bundals.com-assets/images/image-66.svg" alt="" />
+          <div>
+            <h3 class="card-title">Say it once. It gets done.</h3>
+            <p class="card-sub">Supports English &amp; Hinglish (do, teen, chaas, roti, jain, kam teekha, parcel) + optional Gemini AI</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('commandModal')">Esc</button>
+      </div>
+      <form onsubmit="handleCommandSubmit(event)" class="cmd-input-wrap">
+        <input class="input" id="cmdInput" autocomplete="off" oninput="updateCmdPreview(this.value)" placeholder='Try: "T4 do paneer tikka teen butter naan jain" or "Restock Paneer 5 kg"' />
+        <button type="button" class="btn btn-ghost btn-sm" id="cmdMicBtn" onclick="startVoiceCapture('cmd')" aria-label="Start voice order">Mic</button>
+        <button type="submit" class="btn btn-primary btn-sm">Run</button>
+      </form>
+      <div id="cmdPreview" style="margin-bottom:6px; min-height:24px; display:flex; flex-wrap:wrap; gap:6px;"></div>
+      <div id="cmdFeedback" class="cmd-feedback"></div>
+      <div class="cmd-examples">
+        <div class="nav-label" style="padding:4px 0 6px;">Quick Examples (click to try)</div>
+        <button type="button" class="cmd-ex" onclick="fillAndRunCmd('T4 do paneer tikka teen butter naan kam teekha')"><strong>Hinglish KOT:</strong> "T4 do paneer tikka teen butter naan kam teekha"</button>
+        <button type="button" class="cmd-ex" onclick="fillAndRunCmd('Reserve T7 for Patel Family 6 guests at 8 pm')"><strong>Reserve:</strong> "Reserve T7 for Patel Family 6 guests at 8 pm"</button>
+        <button type="button" class="cmd-ex" onclick="fillAndRunCmd('Restock Paneer 5 kg')"><strong>Stock:</strong> "Restock Paneer 5 kg"</button>
+        <button type="button" class="cmd-ex" onclick="fillAndRunCmd('Task: Ramesh cut onions before 6 pm')"><strong>Assign Task:</strong> "Task: Ramesh cut onions before 6 pm"</button>
+        <button type="button" class="cmd-ex" onclick="fillAndRunCmd('Bill T2')"><strong>Jump to Bill:</strong> "Bill T2"</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Menu Item Modal (with Multi-Ingredient Recipe Builder + TheMealDB) -->
+  <div class="modal-backdrop" id="menuModal" role="dialog" aria-modal="true" aria-label="Add or edit menu item" onclick="if(event.target===this) closeModal('menuModal')">
+    <div class="modal" style="max-width:540px;">
+      <div class="card-header" style="margin-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img class="modal-icon" src="./bundals.com-assets/images/image-52.svg" alt="" />
+          <h3 class="card-title" id="menuModalTitle">Add Menu Item</h3>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('menuModal')">Close</button>
+      </div>
+      <form id="addMenuForm" class="form-grid">
+        <input type="hidden" name="editId" id="menuEditId" value="" />
+        <div class="field" style="grid-column: 1 / -1;">
+          <label>Dish Name</label>
+          <div style="display:flex; gap:8px;">
+            <input class="input" name="name" id="menuNameInput" required placeholder="e.g. Paneer Tikka or Masala Dosa" />
+            <button type="button" class="btn btn-ghost btn-sm" onclick="fetchDishFromMealDB()" title="Free TheMealDB API (optional)">Auto-Fill</button>
+          </div>
+          <span id="mealDbNote" style="font-size:11.5px; color:var(--mute);"></span>
+        </div>
+        <div class="field">
+          <label>Category</label>
+          <select class="select" name="category" id="menuCatInput">
+            <option>Starters</option><option>Mains</option><option>Breads</option><option>Drinks</option><option>Desserts</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Type</label>
+          <select class="select" name="veg" id="menuVegInput"><option value="true">Veg</option><option value="false">Non-Veg</option></select>
+        </div>
+        <div class="field"><label>Selling Price (₹)</label><input class="input" name="price" id="menuPriceInput" type="number" min="10" required placeholder="220" /></div>
+        <div class="field"><label>Food Cost (₹)</label><input class="input" name="cost" id="menuCostInput" type="number" min="5" required placeholder="80" /></div>
+        <div class="field"><label>Prep Time (min)</label><input class="input" name="prepMin" id="menuPrepInput" type="number" min="1" required value="10" /></div>
+        <div class="field"><label>Photo URL (optional)</label><input class="input" name="photo" id="menuPhotoInput" placeholder="Auto-filled via TheMealDB" /></div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label>Recipe Ingredients (auto-deducted per plate)</label>
+            <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 9px; font-size:11.5px;" onclick="addRecipeRow()">+ Ingredient</button>
+          </div>
+          <div id="recipeRowsContainer" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+        <div style="grid-column: 1 / -1; display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('menuModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="menuSubmitBtn">Save Dish</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Table Modal -->
+  <div class="modal-backdrop" id="addTableModal" role="dialog" aria-modal="true" aria-label="Add dining table" onclick="if(event.target===this) closeModal('addTableModal')">
+    <div class="modal" style="max-width:420px;">
+      <div class="card-header" style="margin-bottom:10px;">
+        <h3 class="card-title">Add New Dining Table</h3>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('addTableModal')">Close</button>
+      </div>
+      <form onsubmit="handleAddTable(event)" class="form-grid">
+        <div class="field"><label>Table Label</label><input class="input" name="name" required placeholder="e.g. T11" /></div>
+        <div class="field"><label>Seats</label><input class="input" name="seats" type="number" min="1" max="20" value="4" required /></div>
+        <div class="field" style="grid-column:1/-1;">
+          <label>Zone</label>
+          <select class="select" name="zone"><option>AC Hall</option><option>Window</option><option>Rooftop</option><option>Family</option></select>
+        </div>
+        <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('addTableModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Table</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Table Action / Reservation / Transfer Modal -->
+  <div class="modal-backdrop" id="tableModal" role="dialog" aria-modal="true" aria-label="Table actions" onclick="if(event.target===this) closeModal('tableModal')">
+    <div class="modal" id="tableModalContent"></div>
+  </div>
+
+  <!-- QR Code Modal -->
+  <div class="modal-backdrop" id="qrModal" role="dialog" aria-modal="true" aria-label="Table QR code" onclick="if(event.target===this) closeModal('qrModal')">
+    <div class="modal" id="qrModalContent" style="max-width:430px; text-align:center;"></div>
+  </div>
+
+  <!-- Supplier Bill Scanner Modal (Demo Invoices + Real Google AI Studio Vision OCR!) -->
+  <div class="modal-backdrop" id="billScanModal" role="dialog" aria-modal="true" aria-label="Supplier bill scanner" onclick="if(event.target===this) closeModal('billScanModal')">
+    <div class="modal modal-wide" style="max-width:760px;">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img class="modal-icon" src="./bundals.com-assets/images/image-64.svg" alt="" />
+          <div>
+            <h3 class="card-title">Add the supplier bill. The entry makes itself.</h3>
+            <p class="card-sub">Inspired by Bill Bundals — 10 automated checks + real Gemini Vision photo OCR</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('billScanModal')">Close</button>
+      </div>
+      <div id="billScanBody"></div>
+    </div>
+  </div>
+
+  <!-- Daily Closing Z-Report Modal -->
+  <div class="modal-backdrop" id="zReportModal" role="dialog" aria-modal="true" aria-label="Daily Z-Report" onclick="if(event.target===this) closeModal('zReportModal')">
+    <div class="modal" id="zReportContent" style="max-width:500px;"></div>
+  </div>
+
+  <!-- In-App Confirm Modal (replaces native confirm()) -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-label="Confirm action" onclick="if(event.target===this) closeModal('confirmModal')">
+    <div class="modal" id="confirmModalContent" style="max-width:420px;"></div>
+  </div>
+
+  <!-- Settings Modal (UPI ID + Google AI Studio / Gemini Config + Test Key) -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-label="Restaurant and AI settings" onclick="if(event.target===this) closeModal('settingsModal')">
+    <div class="modal" style="max-width:520px;">
+      <div class="card-header" style="margin-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img class="modal-icon" src="./bundals.com-assets/images/image-177.svg" alt="" />
+          <div>
+            <h3 class="card-title">Settings &amp; Google AI Studio</h3>
+            <p class="card-sub">Keys stay strictly inside your browser's localStorage</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('settingsModal')">Close</button>
+      </div>
+      <form id="settingsForm" class="form-grid">
+        <div class="field" style="grid-column:1/-1;"><label>Restaurant Name</label><input class="input" id="setRestName" /></div>
+        <div class="field"><label>Branch / Area</label><input class="input" id="setRestBranch" /></div>
+        <div class="field"><label>GSTIN</label><input class="input" id="setRestGstin" /></div>
+        <div class="field"><label>Merchant UPI ID</label><input class="input" id="setUpiId" placeholder="spiceroute@upi" /></div>
+        <div class="field"><label>WhatsApp Phone</label><input class="input" id="setPhone" placeholder="919825011223" /></div>
+
+        <div class="field" style="grid-column:1/-1; border-top:1px solid var(--line); padding-top:10px;">
+          <label>Google AI Studio API Key (Gemini Free Tier)</label>
+          <div style="display:flex; gap:8px;">
+            <input class="input" type="password" id="setGeminiKey" placeholder="AIza... (from aistudio.google.com/apikey)" />
+            <button type="button" class="btn btn-ghost btn-sm" onclick="testGeminiConnection()">Test Key</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Gemini Model</label>
+          <select class="select" id="setGeminiModel">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Fastest)</option>
+          </select>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-danger btn-sm" onclick="clearGeminiKey()">Clear Key</button>
+        </div>
+        <div id="geminiTestStatus" style="grid-column:1/-1; font-size:12px; font-weight:700; min-height:18px; color:var(--mute);">
+          Powers live Bundal AI chat, real Bill Photo Vision OCR, and smart Ctrl+K parsing. Blank = 100% offline local engines.
+        </div>
+
+        <div style="grid-column:1/-1; display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('settingsModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Brand Film Lightbox Modal -->
+  <div class="modal-backdrop" id="filmModal" role="dialog" aria-modal="true" aria-label="Bundals brand film" onclick="if(event.target===this) closeFilmModal()">
+    <div class="modal modal-wide">
+      <div class="card-header" style="margin-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img class="brand-mark-img" style="width:30px;height:30px;" src="./bundals.com-assets/images/image-1.png" alt="Bundals" />
+          <div>
+            <h3 class="card-title">Bundals Official Brand Film</h3>
+            <p class="card-sub">Playing locally from bundals.com-assets/videos/hero-v4-1080.mp4</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="closeFilmModal()">Close</button>
+      </div>
+      <div class="film-modal-frame">
+        <video id="filmModalVideo" controls playsinline preload="metadata" poster="./bundals.com-assets/images/image-21.jpg">
+          <source src="./bundals.com-assets/videos/hero-v4-1080.mp4" type="video/mp4" />
+        </video>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast (supports optional Undo action button) -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Clean modular scripts (global order, works over both file:// and http://) -->
+  <script src="qr.js"></script>
+  <script src="data.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/media.js"></script>
+  <script src="js/gemini.js"></script>
+  <script src="js/commands.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
