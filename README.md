@@ -49,11 +49,6 @@ Why plain ordered `<script>` tags instead of ES `import` modules? So the project
 
 ---
 
-## 60-Second Hackathon Demo Flow
-1. Click **2nd KDS** in the sidebar to open the Kitchen Screen side by side.
-2. Press **`Ctrl+K`**, speak or click **`"T4 do paneer tikka teen butter naan kam teekha"`** → watch the live preview chip, instant sync to KDS, chime, and multi-ingredient stock deduction.
-3. On **Kitchen Screen**, click **Cancel** on a KOT to show automatic stock restoration + **Undo** toast; click **Mark Ready** to hear the voice callout.
-4. Switch **Active Role** (`Owner` → `Captain` → `Chef` → `Cashier`) to show real role-filtered navigation.
 5. Open **Billing & UPI** → show the scannable **UPI QR**, **Split Bill**, **WhatsApp Receipt**, and **Daily Z-Report**.
 6. Open **Stock & Bills → Scan Supplier Bill** → upload a real bill photo with your Google AI Studio key for live Gemini Vision OCR + 10 automated checks, or use a Demo Invoice preset.
 "# BUNDAL-X-NEWLJ-HACKATHON" 
