@@ -44,7 +44,7 @@ let aiBusy = false;
 let aiMessages = [
   {
     role: "bot",
-    text: "Namaste! I'm Bundal AI. Add your free Google AI Studio key in Settings to enable live Gemini 2.5 Flash chat, real supplier Bill Photo Vision OCR, and smart Hinglish Ctrl+K parsing — or keep it blank for 100% offline zero-API mode."
+    text: "Namaste! I'm Bundal AI. Add your free Google AI Studio key in Settings to enable live Gemini 3.5 Flash-Lite chat, real supplier Bill Photo Vision OCR, and smart Hinglish Ctrl+K parsing — or keep it blank for 100% offline zero-API mode."
   }
 ];
 
@@ -195,7 +195,7 @@ function openModal(id) {
     document.getElementById("setUpiId").value = state.restaurant.upiId || "spiceroute@upi";
     document.getElementById("setPhone").value = state.restaurant.phone || "";
     document.getElementById("setGeminiKey").value = settings.geminiKey || "";
-    document.getElementById("setGeminiModel").value = settings.geminiModel || "gemini-2.5-flash";
+    document.getElementById("setGeminiModel").value = settings.geminiModel || "gemini-3.5-flash-lite";
     document.getElementById("geminiTestStatus").style.color = "var(--mute)";
     document.getElementById("geminiTestStatus").textContent = settings.geminiKey
       ? `Key configured for ${settings.geminiModel}. Click "Test Key" to verify live access.`
@@ -1602,7 +1602,7 @@ document.getElementById("settingsForm").addEventListener("submit", (e) => {
   state.restaurant.upiId = document.getElementById("setUpiId").value.trim() || "spiceroute@upi";
   state.restaurant.phone = document.getElementById("setPhone").value.trim();
   settings.geminiKey = document.getElementById("setGeminiKey").value.trim();
-  settings.geminiModel = document.getElementById("setGeminiModel").value || "gemini-2.5-flash";
+  settings.geminiModel = document.getElementById("setGeminiModel").value || "gemini-3.5-flash-lite";
   saveSettings(); saveState("settings"); closeModal("settingsModal");
   showToast("Settings saved locally"); render();
 });

@@ -36,14 +36,20 @@ const ROLE_CONFIG = {
 function defaultSettings() {
   return {
     geminiKey: "",
-    geminiModel: "gemini-2.5-flash"
+    geminiModel: "gemini-3.5-flash-lite"
   };
 }
 
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem("restaurant_bundal_settings_v1");
-    if (raw) return { ...defaultSettings(), ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = { ...defaultSettings(), ...JSON.parse(raw) };
+      if (!parsed.geminiModel || parsed.geminiModel.startsWith("gemini-2.")) {
+        parsed.geminiModel = "gemini-3.5-flash-lite";
+      }
+      return parsed;
+    }
   } catch (e) {}
   return defaultSettings();
 }

@@ -8,7 +8,7 @@ Runs **offline-first at ₹0 cost**, with optional **Google AI Studio (Gemini AP
 
 ## Quick Start
 1. Open [index.html](index.html) directly in Chrome or Edge (zero build step, zero server required).
-2. *(Optional)* Click the **Settings (gear)** icon → paste a free API key from **Google AI Studio** (`https://aistudio.google.com/apikey`) → choose `gemini-2.5-flash` → click **Test Key** → **Save Settings**.
+2. *(Optional)* Click the **Settings (gear)** icon → paste a free API key from **Google AI Studio** (`https://aistudio.google.com/apikey`) → choose `gemini-3.5-flash-lite` → click **Test Key** → **Save Settings**.
    - Without a key (or offline), every module still works using built-in local fallbacks.
 3. Click **2nd KDS** in the sidebar to open a second live-synced Kitchen Display Screen tab.
 

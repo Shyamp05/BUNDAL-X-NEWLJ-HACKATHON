@@ -4,7 +4,7 @@
 // Falls back cleanly to built-in local engines if blank or offline.
 // =====================================================================
 function getGeminiEndpoint(modelOverride) {
-  const model = (modelOverride || settings.geminiModel || "gemini-2.5-flash").trim();
+  const model = (modelOverride || settings.geminiModel || "gemini-3.5-flash-lite").trim();
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 }
 
@@ -38,7 +38,7 @@ async function callGemini({ parts, keyOverride = "", modelOverride = "", jsonMod
 
 async function testGeminiConnection() {
   const key = document.getElementById("setGeminiKey")?.value.trim() || "";
-  const model = document.getElementById("setGeminiModel")?.value || "gemini-2.5-flash";
+  const model = document.getElementById("setGeminiModel")?.value || "gemini-3.5-flash-lite";
   const statusEl = document.getElementById("geminiTestStatus");
   if (!statusEl) return;
   if (!key) {
