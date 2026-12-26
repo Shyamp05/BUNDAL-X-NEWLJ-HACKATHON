@@ -2471,3 +2471,10 @@ img {
   font-size: 12px;
   font-weight: 700;
 }
+
+/* Let narrow cards shrink around scrollable tables and wrap their controls. */
+@media (max-width: 600px) {
+  .card, .card-header > *, .field { min-width: 0; }
+  .card-header, .bar-meta { flex-wrap: wrap; }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+}

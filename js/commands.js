@@ -6,7 +6,7 @@
 // =====================================================================
 const CMD_NUMBER_WORDS = {
   a: 1, an: 1, ek: 1, one: 1, won: 1,
-  do: 2, be: 2, two: 2, to: 2, too: 2,
+  do: 2, be: 2, two: 2, to: 2, too: 2, tu: 2,
   teen: 3, tran: 3, three: 3,
   char: 4, chaar: 4, four: 4,
   paanch: 5, panch: 5, five: 5,
@@ -22,16 +22,20 @@ const STT_REPLACEMENTS = [
   [/\bpanner\b/gi, "paneer"],
   [/\bpanir\b/gi, "paneer"],
   [/\bmasla\b/gi, "masala"],
+  [/\bmasale\b/gi, "masala"],
   [/\bbiriyani\b/gi, "biryani"],
   [/\bbiryani\b/gi, "biryani"],
   [/\bnan\b/gi, "naan"],
+  [/\bnon\b/gi, "naan"],
   [/\bchas\b/gi, "chaas"],
   [/\bchhas\b/gi, "chaas"],
   [/\btika\b/gi, "tikka"],
   [/\bkebab\b/gi, "kabab"],
   [/\bchilli\b/gi, "chilly"],
   [/\bhyderabadi\b/gi, "hyderabadi"],
-  [/\btanduri\b/gi, "tandoori"]
+  [/\btanduri\b/gi, "tandoori"],
+  [/\bgarlic\s+n\b/gi, "garlic naan"],
+  [/\bbutter\s+n\b/gi, "butter naan"]
 ];
 
 const DISH_ALIASES = {
@@ -80,12 +84,33 @@ const NOTE_ALIASES = [
   ["parcel", "Parcel pack"]
 ];
 
+const HINDI_ORDER_WORDS = new Map(Object.entries({
+  वन:"1", टू:"2", थ्री:"3", फोर:"4", फाइव:"5", सिक्स:"6", सेवन:"7", एट:"8", नाइन:"9", टेन:"10",
+  एक:"1", दो:"2", तीन:"3", चार:"4", पांच:"5", पाँच:"5", छह:"6", छः:"6",
+  सात:"7", आठ:"8", नौ:"9", दस:"10", पनीर:"paneer", पनिर:"paneer",
+  टिक्का:"tikka", टिका:"tikka", टीका:"tikka", टिक्के:"tikka",
+  गार्लिक:"garlic", गारलिक:"garlic", गार्लिक्:"garlic", लहसुन:"garlic",
+  नान:"naan", नॉन:"naan", नन:"naan", नाण:"naan", बटर:"butter",
+  मसाला:"masala", रोटी:"roti", तंदूरी:"tandoori", दाल:"dal", मखनी:"makhni",
+  चिकन:"chicken", मलाई:"malai", वेज:"veg", बिरयानी:"biryani", दम:"dum",
+  कॉफी:"coffee", कोल्ड:"cold", छाछ:"chaas", गुलाब:"gulab", जामुन:"jamun",
+  कम:"kam", तीखा:"teekha", जैन:"jain", पार्सल:"parcel"
+}));
+
 function normalizeSttText(raw) {
-  let out = String(raw || "").toLowerCase();
+  let out = String(raw || "").toLowerCase()
+    .replace(/[०-९]/g, digit => String(digit.charCodeAt(0) - 0x966))
+    .replace(/[।॥]/g, " ")
+    .replace(/[\u0900-\u0963]+/g, word => HINDI_ORDER_WORDS.get(word) ?? word)
+    .replace(/\bgarlic\s+none\b/g, "garlic naan");
   for (const [rx, rep] of STT_REPLACEMENTS) {
     out = out.replace(rx, rep);
   }
-  return out.replace(/[,+&]/g, " ").replace(/\s+/g, " ").trim();
+  return out
+    .replace(/[.,!?;:+&\-/]+/g, " ")
+    .replace(/\b(please|pls|bhai|yaar|order|give me|add)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function parseQtyToken(tok) {
@@ -264,6 +289,8 @@ function executeParsedIntent(intent) {
     return { ok: true, msg: `Opened ${intent.view.toUpperCase()}`, closeModal: true };
   }
   if (intent.kind === "bill") {
+    if (!getTableTotal(intent.tableId)) return { ok: false, msg: "No open bill for this table." };
+    billingDiscount = 0;
     billingTableId = intent.tableId;
     switchView("billing");
     return { ok: true, msg: `Opened GST Billing for ${intent.tableId}`, closeModal: true };
@@ -271,7 +298,7 @@ function executeParsedIntent(intent) {
   if (intent.kind === "restock") {
     const s = state.stock.find(st => st.id === intent.stockId);
     if (!s) return { ok: false, msg: "Stock item missing." };
-    s.qty = +(s.qty + intent.qty).toFixed(1);
+    s.qty = +(s.qty + intent.qty).toFixed(6);
     saveState("restock");
     return { ok: true, msg: `Restocked ${s.name} (+${intent.qty} ${s.unit} → ${s.qty} ${s.unit})`, closeModal: true };
   }
@@ -295,6 +322,7 @@ function executeParsedIntent(intent) {
       return { ok: false, msg: `Blocked — insufficient stock for: ${intent.blocked.join(", ")}. Restock first!` };
     }
     const kot = createKOTRecord(intent.tableId, intent.orderType, intent.items, intent.note);
+    if (!kot) return { ok: false, msg: "Check the table and combined stock needed for this order." };
     return { ok: true, msg: `${kot.id} sent for ${intent.tableId}: ${intent.items.map(i => `${i.qty}× ${i.name}`).join(", ")}`, closeModal: true };
   }
   return { ok: false, msg: "Unknown command." };

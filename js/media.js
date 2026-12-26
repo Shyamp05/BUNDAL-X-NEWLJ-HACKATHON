@@ -122,32 +122,48 @@ function toggleSound() {
 }
 
 let __activeVoiceRec = null;
+
 let __voiceTarget = null;
 let __voiceKeepAlive = false;
+let __voiceRestartTimer = null;
+let __voiceLiveText = "";
+let __voiceLastInterim = "";
+
+function setVoiceLiveText(text) {
+  __voiceLiveText = text || "";
+  const bar = document.getElementById("posVoiceStatus");
+  if (!bar) return;
+  if (!__voiceLiveText && !__voiceKeepAlive) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+  bar.style.display = "flex";
+  const label = __voiceKeepAlive ? "Listening live…" : "Last voice input";
+  bar.innerHTML = `<strong>${label}</strong> <span>${escapeHtml(__voiceLiveText || "Speak dishes like: 2 paneer butter masala 2 garlic naan")}</span>`;
+}
+
+function isEnglishVoiceOrder(text) {
+  return !/[\u0900-\u097f]|\b(ek|do|teen|tran|char|chaar|paanch|panch|chha|saat|aath|nau|das)\b|\bkam teekha\b/i.test(text);
+}
 
 function applySpokenPhraseToCart(transcript) {
-  const s = String(transcript || "").trim().toLowerCase();
+  const raw = String(transcript || "").trim();
+  const s = raw.toLowerCase();
   if (!s) return;
-
-  // Explicit voice submit trigger
-  if (/\b(send kot|send order|place order|confirm order|order done)\b/i.test(s)) {
-    stopVoiceCapture();
-    if (cart.length) {
-      sendKOT();
-    } else {
-      showToast("Cart is empty — add items first!");
-    }
+  if (!isEnglishVoiceOrder(raw)) {
+    setVoiceLiveText("Please say your order in English.");
     return;
   }
 
-  // Stop trigger
-  if (/\b(stop listening|stop mic|cancel mic|that's all|done)\b/i.test(s)) {
-    stopVoiceCapture();
-    showToast(cart.length ? "Voice stopped — review your KOT and tap Send" : "Voice stopped");
-    return;
-  }
+  setVoiceLiveText(`Heard: "${raw}"`);
 
-  const intent = parseCommandIntent(transcript);
+  const wantsSend = /\b(send kot|send order|place order|confirm order|order done)\b/i.test(s);
+  const wantsStop = /\b(stop listening|stop mic|cancel mic|that's all|done)\b/i.test(s);
+
+  // ALWAYS parse and add dishes FIRST so phrases like "2 paneer butter masala 2 garlic naan done" never drop items
+  const intent = parseCommandIntent(raw);
+  let addedMsg = "";
   if (intent && intent.kind === "kot") {
     if (/\b(t(?:[1-9]\d?))\b/i.test(s) && state.tables.some(t => t.id === intent.tableId)) {
       selectedTableId = intent.tableId;
@@ -177,22 +193,38 @@ function applySpokenPhraseToCart(transcript) {
     });
 
     if (added.length) {
-      showToast(`Added to ${selectedTableId}: ${added.join(", ")} (say more or tap Send KOT)`);
+      addedMsg = `Added to ${selectedTableId}: ${added.join(", ")}`;
+      setVoiceLiveText(addedMsg);
+      showToast(`${addedMsg} (say more or tap Send KOT)`);
     } else if (blocked.length) {
       showToast(`Out of stock: ${blocked.join(", ")}`);
     }
     render();
     updateVoiceButtonUI();
+  } else if (!wantsSend && !wantsStop) {
+    showToast(`Heard: "${raw}" — try saying dish name + qty`);
+  }
+
+  if (wantsSend) {
+    stopVoiceCapture();
+    if (cart.length) {
+      sendKOT();
+    } else {
+      showToast("Cart is empty — add items first!");
+    }
     return;
   }
 
-  showToast(`Heard: "${transcript}" — try saying dish name + qty`);
+  if (wantsStop) {
+    stopVoiceCapture();
+    showToast(cart.length ? (addedMsg || "Voice stopped — review your KOT and tap Send") : "Voice stopped");
+  }
 }
 
 function updateVoiceButtonUI() {
   const posBtn = document.getElementById("posMicBtn");
   if (posBtn) {
-    const listeningPos = !!__activeVoiceRec && __voiceTarget === "pos";
+    const listeningPos = !!__voiceKeepAlive && __voiceTarget === "pos";
     posBtn.textContent = listeningPos ? "Listening… (Tap to Stop)" : "Mic Voice Order";
     posBtn.classList.toggle("btn-danger", listeningPos);
     posBtn.classList.toggle("btn-primary", !listeningPos);
@@ -201,58 +233,84 @@ function updateVoiceButtonUI() {
   if (cmdBtn) {
     cmdBtn.textContent = __activeVoiceRec && __voiceTarget === "cmd" ? "Listening…" : "Mic";
   }
+  const bar = document.getElementById("posVoiceStatus");
+  if (bar && __voiceKeepAlive && __voiceTarget === "pos") {
+    bar.style.display = "flex";
+    if (!__voiceLiveText) {
+      bar.innerHTML = `<strong>Listening live…</strong> <span>Speak dishes like: 2 paneer butter masala 2 garlic naan</span>`;
+    }
+  }
 }
 
 function stopVoiceCapture() {
   __voiceKeepAlive = false;
+  clearTimeout(__voiceRestartTimer);
+  __voiceRestartTimer = null;
+  const leftover = __voiceLastInterim.trim();
+  __voiceLastInterim = "";
   const rec = __activeVoiceRec;
   __activeVoiceRec = null;
+  const prevTarget = __voiceTarget;
   __voiceTarget = null;
   if (rec) {
     try { rec.stop(); } catch (e) {}
   }
+  if (prevTarget === "pos" && leftover) {
+    const testIntent = parseCommandIntent(leftover);
+    if (testIntent && testIntent.kind === "kot") {
+      applySpokenPhraseToCart(leftover);
+    }
+  }
+  if (prevTarget === "pos") setVoiceLiveText(__voiceLiveText);
   updateVoiceButtonUI();
 }
 
-function startVoiceCapture(target = "cmd") {
-  // Toggle off if already listening on this target
-  if (__activeVoiceRec) {
-    const wasSame = __voiceTarget === target;
-    stopVoiceCapture();
-    if (wasSame) {
-      if (target === "pos" && cart.length) {
-        showToast("Mic stopped — review your KOT and tap Send KOT");
-      }
-      return;
-    }
-  }
-
+function createAndStartVoiceRec(target) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
+    __voiceKeepAlive = false;
+    updateVoiceButtonUI();
     showToast("Voice input needs Chrome or Edge — type instead!");
     return;
   }
 
   const rec = new SR();
   rec.lang = "en-IN";
+  rec.maxAlternatives = 4;
   rec.continuous = target === "pos";
   rec.interimResults = true;
+  const processedIdx = new Set();
+
   __activeVoiceRec = rec;
   __voiceTarget = target;
-  __voiceKeepAlive = target === "pos";
   updateVoiceButtonUI();
 
-  if (target === "pos") {
-    showToast("Mic ON — speak multiple items, then tap Stop or say 'Send KOT'");
-  }
-
   rec.onresult = (e) => {
+    if (__activeVoiceRec !== rec) return;
     let finalChunk = "";
     let interimChunk = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      const txt = e.results[i][0].transcript;
-      if (e.results[i].isFinal) finalChunk += txt + " ";
-      else interimChunk += txt;
+      const choices = Array.from(e.results[i], alt => alt.transcript.trim());
+      let txt = choices[0] || "";
+      if (target === "pos" && e.results[i].isFinal && choices.length > 1) {
+        // Prefer the transcript with more distinct menu matches. Keep confidence order on ties.
+        let best = 0;
+        for (const choice of choices) {
+          if (!isEnglishVoiceOrder(choice)) continue;
+          const parsed = parseCommandIntent(choice);
+          const score = parsed?.kind === "kot" ? parsed.items.length : 0;
+          if (score > best) { best = score; txt = choice; }
+        }
+      }
+      if (!txt) continue;
+      if (e.results[i].isFinal) {
+        if (!processedIdx.has(i)) {
+          processedIdx.add(i);
+          finalChunk += txt + " ";
+        }
+      } else {
+        interimChunk += txt + " ";
+      }
     }
 
     if (target === "cmd") {
@@ -262,36 +320,109 @@ function startVoiceCapture(target = "cmd") {
         updateCmdPreview(inp.value);
       }
       if (finalChunk.trim()) {
-        runOneLineCommand(finalChunk.trim());
+        if (isEnglishVoiceOrder(finalChunk)) runOneLineCommand(finalChunk.trim());
+        else showToast("Please speak your command in English.");
       }
-    } else if (finalChunk.trim()) {
+      return;
+    }
+
+    __voiceLastInterim = interimChunk.trim();
+    if (finalChunk.trim()) {
       applySpokenPhraseToCart(finalChunk.trim());
     }
+    if (__voiceLastInterim) setVoiceLiveText(`Hearing: "${__voiceLastInterim}"`);
   };
 
   rec.onerror = (ev) => {
+    if (__activeVoiceRec !== rec) return;
     if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
       __voiceKeepAlive = false;
-      showToast("Microphone permission denied");
+      showToast("Microphone permission denied — allow mic in browser bar");
     } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
       __voiceKeepAlive = false;
-      showToast("Voice capture cancelled or mic blocked");
+      showToast(ev.error === "network" ? "Speech recognition needs internet. Reconnect or type your order." : `Mic error: ${ev.error}`);
+    }
+    if (!__voiceKeepAlive && target === "pos") {
+      __voiceLastInterim = "";
+      setVoiceLiveText(document.querySelector("#toast span")?.textContent || "Mic stopped");
+      updateVoiceButtonUI();
     }
   };
 
   rec.onend = () => {
-    if (__activeVoiceRec === rec) {
-      if (__voiceKeepAlive && __voiceTarget === "pos") {
-        try { rec.start(); return; } catch (e) {}
+    if (__activeVoiceRec !== rec) return;
+    // If browser auto-stopped with an un-finalized phrase containing dishes, flush it now
+    if (target === "pos" && __voiceLastInterim.trim()) {
+      const leftover = __voiceLastInterim.trim();
+      __voiceLastInterim = "";
+      const maybe = parseCommandIntent(leftover);
+      if (maybe && maybe.kind === "kot") {
+        applySpokenPhraseToCart(leftover);
       }
+    }
+    if (__activeVoiceRec === rec) {
       __activeVoiceRec = null;
+      if (__voiceKeepAlive && __voiceTarget === "pos") {
+        // Fresh instance after short delay — avoids Chrome InvalidStateError
+        clearTimeout(__voiceRestartTimer);
+        __voiceRestartTimer = setTimeout(() => {
+          if (__voiceKeepAlive && __voiceTarget === "pos") {
+            createAndStartVoiceRec("pos");
+          }
+        }, 220);
+        return;
+      }
       __voiceTarget = null;
       __voiceKeepAlive = false;
     }
     updateVoiceButtonUI();
   };
 
-  rec.start();
+  try {
+    rec.start();
+  } catch (e) {
+    __voiceKeepAlive = false;
+    __activeVoiceRec = null;
+    __voiceTarget = null;
+    showToast("Could not start microphone — try again");
+    updateVoiceButtonUI();
+  }
+}
+
+function startVoiceCapture(target = "cmd") {
+  // Toggle off if already listening on this target
+  if (__voiceKeepAlive && __voiceTarget === target) {
+    if (target === "pos" && __activeVoiceRec) {
+      // stop() can deliver a corrected final transcript before onend.
+      const rec = __activeVoiceRec;
+      __voiceKeepAlive = false;
+      updateVoiceButtonUI();
+      setVoiceLiveText(__voiceLiveText);
+      try {
+        rec.stop();
+        setTimeout(() => {
+          if (__activeVoiceRec === rec) stopVoiceCapture();
+        }, 1800);
+        return;
+      } catch { /* Fall back to the last interim transcript. */ }
+    }
+    stopVoiceCapture();
+    if (target === "pos" && cart.length) {
+      showToast("Mic stopped — review your KOT and tap Send KOT");
+    }
+    return;
+  }
+  if (__activeVoiceRec) {
+    stopVoiceCapture();
+  }
+
+  __voiceLiveText = "";
+  __voiceLastInterim = "";
+  __voiceKeepAlive = target === "pos";
+  if (target === "pos") {
+    showToast("Mic ON — speak items like '2 paneer butter masala 2 garlic naan'");
+  }
+  createAndStartVoiceRec(target);
 }
 
 function toggleFullscreen() {

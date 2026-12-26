@@ -157,10 +157,10 @@ function getDishAvailability(menuItem, extraQtyInCart = 0) {
 function deductRecipeForItems(items) {
   items.forEach(item => {
     const menuItem = state.menu.find(m => m.id === item.menuId);
-    const recipe = menuItem ? getItemRecipe(menuItem) : (item.recipe || (item.stockKey ? [{ stockId: item.stockKey, qty: item.stockUse || 0.2 }] : []));
+    const recipe = item.recipe ?? (menuItem ? getItemRecipe(menuItem) : (item.stockKey ? [{ stockId: item.stockKey, qty: item.stockUse || 0.2 }] : []));
     recipe.forEach(r => {
       const s = state.stock.find(st => st.id === r.stockId);
-      if (s) s.qty = Math.max(0, +(s.qty - r.qty * item.qty).toFixed(2));
+      if (s) s.qty = Math.max(0, +(s.qty - r.qty * item.qty).toFixed(6));
     });
   });
 }
@@ -168,10 +168,10 @@ function deductRecipeForItems(items) {
 function restoreRecipeForItems(items) {
   items.forEach(item => {
     const menuItem = state.menu.find(m => m.id === item.menuId);
-    const recipe = menuItem ? getItemRecipe(menuItem) : [];
+    const recipe = item.recipe ?? (menuItem ? getItemRecipe(menuItem) : []);
     recipe.forEach(r => {
       const s = state.stock.find(st => st.id === r.stockId);
-      if (s) s.qty = +(s.qty + r.qty * item.qty).toFixed(2);
+      if (s) s.qty = +(s.qty + r.qty * item.qty).toFixed(6);
     });
   });
 }

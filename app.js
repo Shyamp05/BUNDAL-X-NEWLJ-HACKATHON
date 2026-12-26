@@ -131,6 +131,7 @@ function closeMobileMenu() {
 }
 
 function switchView(view) {
+  if (view !== "orders" && __voiceTarget === "pos") stopVoiceCapture();
   currentView = view;
   document.querySelectorAll(".nav-item").forEach(btn => btn.classList.toggle("active", btn.dataset.view === view));
   closeMobileMenu();
@@ -138,7 +139,7 @@ function switchView(view) {
   const meta = {
     overview: ["Overview", `${state.restaurant.name} · All apps in one box`],
     tables: ["Tables & Floor Map", "Add tables, reserve, transfer KOT & QR menus"],
-    orders: ["KOT & Order Builder", "Hinglish voice, recipes & out-of-stock guard"],
+    orders: ["KOT & Order Builder", "English voice, recipes & out-of-stock guard"],
     kitchen: ["Kitchen Screen (KDS)", "BroadcastChannel sync · SLA timers · cancel/undo"],
     menu: ["Menu & Recipes", "Multi-ingredient recipe costing & TheMealDB"],
     billing: ["Billing, UPI QR & Z-Report", "Scannable UPI QR, CGST/SGST, split & WhatsApp"],
@@ -264,6 +265,21 @@ function toggleHeroVideo() {
 }
 
 function createKOTRecord(tableId, type, items, note = "") {
+  if (!state.tables.some(t => t.id === tableId) || !items.length) return null;
+  const lines = [];
+  const needed = new Map();
+  for (const item of items) {
+    const dish = state.menu.find(m => m.id === item.menuId);
+    if (!dish || !Number.isSafeInteger(item.qty) || item.qty <= 0) return null;
+    const recipe = getItemRecipe(dish).map(r => ({ ...r }));
+    for (const r of recipe) {
+      const amount = (needed.get(r.stockId) || 0) + r.qty * item.qty;
+      const stock = state.stock.find(s => s.id === r.stockId);
+      if (!stock || !Number.isFinite(amount) || amount > stock.qty + 1e-9) return null;
+      needed.set(r.stockId, amount);
+    }
+    lines.push({ menuId: dish.id, name: dish.name, qty: item.qty, price: dish.price, recipe });
+  }
   const kot = {
     id: nextKotId(),
     tableId,
@@ -272,10 +288,10 @@ function createKOTRecord(tableId, type, items, note = "") {
     createdAt: Date.now(),
     status: "new",
     note: note.trim(),
-    items: items.map(c => ({ menuId: c.menuId, name: c.name, qty: c.qty, price: c.price }))
+    items: lines
   };
   state.kots.unshift(kot);
-  deductRecipeForItems(items);
+  deductRecipeForItems(lines);
   const table = state.tables.find(t => t.id === tableId);
   if (table && type === "Dine-In") {
     table.status = "occupied";
@@ -385,7 +401,7 @@ function renderOverview() {
 
   const suiteTiles = [
     { view: "tables", icon: BUNDALS_ASSETS.icons.tables, title: "Tables & QR", meta: `${occupiedCount}/${state.tables.length} active` },
-    { view: "orders", icon: BUNDALS_ASSETS.icons.orders, title: "KOT & Voice", meta: `Hinglish + 86'd guard` },
+    { view: "orders", icon: BUNDALS_ASSETS.icons.orders, title: "KOT & Voice", meta: `Voice + 86'd guard` },
     { view: "kitchen", icon: BUNDALS_ASSETS.icons.kitchen, title: "Kitchen Screen", meta: `${activeKots} cooking · ${readyKots} ready` },
     { view: "billing", icon: BUNDALS_ASSETS.icons.billing, title: "UPI & Z-Report", meta: `${state.bills.length} paid · live QR` },
     { view: "khata", icon: BUNDALS_ASSETS.icons.khata, title: "Khata Ledger", meta: `${formatINR(khataDue)} pending` },
@@ -399,7 +415,7 @@ function renderOverview() {
       <div>
         <div class="hero-eyebrow"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" />Bundals × New LJ Hackathon · Restaurant Bundal</div>
         <h2 class="hero-title">Every restaurant tool your kitchen needs. In <span class="hand-underline">one box.<img src="${BUNDALS_ASSETS.underlineAmber}" alt="" /></span></h2>
-        <p class="hero-sub">Say it once in English or Hinglish. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Google AI Studio Bill Photo OCR, Khata, Z-Report, and live 2-screen sync.</p>
+        <p class="hero-sub">Say it once in English. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Google AI Studio Bill Photo OCR, Khata, Z-Report, and live 2-screen sync.</p>
         <div class="hero-actions">
           <button type="button" class="btn btn-primary" onclick="openCommandModal()">Say it once (Ctrl+K)</button>
           <button type="button" class="btn btn-accent" onclick="openSecondScreen('kitchen')">Open 2nd KDS Screen</button>
@@ -532,9 +548,9 @@ function openTableActions(id) {
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('tableModal')">Close</button>
     </div>
     <div class="table-action-grid">
-      <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('tableModal'); selectedTableId='${t.id}'; switchView('orders');">Take / Add Order</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('tableModal'); orderType='Dine-In'; selectedTableId='${t.id}'; switchView('orders');">Take / Add Order</button>
       <button type="button" class="btn btn-accent btn-sm" onclick="closeModal('tableModal'); openTableQR('${t.id}');">Table QR Menu</button>
-      ${amt > 0 ? `<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('tableModal'); billingTableId='${t.id}'; switchView('billing');">Settle Bill (${formatINR(amt)})</button>` : `<button type="button" class="btn btn-ghost btn-sm" onclick="quickSeatTable('${t.id}')">Seat Guests Now</button>`}
+      ${amt > 0 ? `<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('tableModal'); billingDiscount=0; billingTableId='${t.id}'; switchView('billing');">Settle Bill (${formatINR(amt)})</button>` : `<button type="button" class="btn btn-ghost btn-sm" onclick="quickSeatTable('${t.id}')">Seat Guests Now</button>`}
       ${amt > 0 ? `<button type="button" class="btn btn-danger btn-sm" onclick="quickFreeTable('${t.id}')">Free / Clear Table</button>` : `<button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteTable('${t.id}')">Delete Table</button>`}
     </div>
     <div style="border-top:1px solid var(--line); padding-top:12px; margin-top:8px;">
@@ -622,6 +638,7 @@ function openTableQR(tableId) {
 // 3. KOT & ORDER BUILDER (86'd Out-of-Stock Blocking + Voice)
 // =====================================================================
 function renderOrders() {
+  if (!state.tables.some(t => t.id === selectedTableId)) selectedTableId = state.tables[0]?.id || "";
   const cats = ["All", ...new Set(state.menu.map(m => m.category))];
   const q = orderSearch.trim().toLowerCase();
   const filtered = state.menu.filter(m => {
@@ -637,12 +654,16 @@ function renderOrders() {
     <div class="module-banner rose">
       <div class="module-banner-left">
         <img class="module-mascot" src="${BUNDALS_ASSETS.plushies.retail}" alt="Orders Bundal" />
-        <div><h2 class="module-banner-title">Smart KOT &amp; Voice Order Builder</h2><p class="module-banner-sub">Dishes auto-block ("86'd") when any recipe ingredient runs out. Try speaking <strong>"T4 do paneer tikka teen naan jain"</strong>.</p></div>
+        <div><h2 class="module-banner-title">Smart KOT &amp; Voice Order Builder</h2><p class="module-banner-sub">Dishes auto-block ("86'd") when any recipe ingredient runs out. Speak in English. Try <strong>“Two paneer tikka, one garlic naan”</strong>.</p></div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm" id="posMicBtn" onclick="startVoiceCapture('pos')">Mic Voice Order</button>
+        <button type="button" class="btn btn-primary btn-sm" id="posMicBtn" onclick="startVoiceCapture('pos')">${__voiceKeepAlive ? "Listening… (Tap to Stop)" : "Mic Voice Order"}</button>
         <button type="button" class="btn btn-ghost btn-sm" onclick="openSecondScreen('kitchen')">2nd KDS Tab</button>
       </div>
+    </div>
+    <div id="posVoiceStatus" class="weather-strip" style="display:${__voiceKeepAlive || __voiceLiveText ? "flex" : "none"}; margin-bottom:14px; padding:10px 14px; font-size:13px; gap:10px; justify-content:flex-start;">
+      <strong>${__voiceKeepAlive ? "Listening live…" : "Last voice input"}</strong>
+      <span>${escapeHtml(__voiceLiveText || "Speak dishes like: 2 paneer butter masala 2 garlic naan")}</span>
     </div>
 
     <div class="pos-layout">
@@ -684,7 +705,7 @@ function renderOrders() {
         </div>
         <div class="field"><label>${orderType === "Dine-In" ? "Select Table" : "Reference Table / Counter"}</label><select class="select" onchange="selectedTableId=this.value; render();">${state.tables.map(t => `<option value="${t.id}" ${t.id === selectedTableId ? "selected" : ""}>${t.name} (${t.zone} · ${t.status})</option>`).join("")}</select></div>
         <div class="cart-list">
-          ${cart.length ? cart.map(c => `<div class="cart-row"><div><div style="font-weight:700; font-size:13.5px;">${escapeHtml(c.name)}</div><div style="font-size:12px; color:var(--mute);">${formatINR(c.price)} each</div></div><div class="qty-ctrl"><button type="button" class="qty-btn" onclick="updateCartQty('${c.menuId}', -1)">−</button><span style="min-width:18px; text-align:center; font-weight:800;">${c.qty}</span><button type="button" class="qty-btn" onclick="updateCartQty('${c.menuId}', 1)">+</button></div></div>`).join("") : `<div style="text-align:center; padding:26px 12px; color:var(--mute); font-size:13px;">Tap dishes or press Ctrl+K for Hinglish voice ordering.</div>`}
+          ${cart.length ? cart.map(c => `<div class="cart-row"><div><div style="font-weight:700; font-size:13.5px;">${escapeHtml(c.name)}</div><div style="font-size:12px; color:var(--mute);">${formatINR(c.price)} each</div></div><div class="qty-ctrl"><button type="button" class="qty-btn" onclick="updateCartQty('${c.menuId}', -1)">−</button><span style="min-width:18px; text-align:center; font-weight:800;">${c.qty}</span><button type="button" class="qty-btn" onclick="updateCartQty('${c.menuId}', 1)">+</button></div></div>`).join("") : `<div style="text-align:center; padding:26px 12px; color:var(--mute); font-size:13px;">Tap dishes or use the mic to order in English.</div>`}
         </div>
         <div class="field" style="margin-bottom:12px;"><label>Kitchen Note (optional)</label><input class="input" value="${escapeHtml(orderNote)}" oninput="orderNote=this.value" placeholder="e.g. Jain, less spicy, extra chutney" /></div>
         <div class="receipt-line"><span>Subtotal</span><strong>${formatINR(subtotal)}</strong></div>
@@ -728,8 +749,13 @@ function updateCartQty(menuId, delta) {
 }
 
 function sendKOT() {
+  if (__voiceTarget === "pos") {
+    stopVoiceCapture();
+    return showToast("Mic stopped. Review the final items and tap Send KOT again.");
+  }
   if (!cart.length) return;
   const kot = createKOTRecord(selectedTableId, orderType, cart, orderNote);
+  if (!kot) return showToast("Check the table and item availability. Try reducing quantities.");
   cart = []; orderNote = "";
   showToast(`${kot.id} (${kot.orderType}) live-synced to Kitchen!`);
   render();
@@ -795,6 +821,7 @@ function renderKitchen() {
 function advanceKOT(id, nextStatus) {
   const k = state.kots.find(x => x.id === id);
   if (!k) return;
+  if (["cancelled", "billed"].includes(k.status)) return;
   k.status = nextStatus;
   if (nextStatus === "served") {
     const t = state.tables.find(tb => tb.id === k.tableId);
@@ -811,14 +838,16 @@ function advanceKOT(id, nextStatus) {
 
 function cancelKOT(id) {
   const k = state.kots.find(x => x.id === id);
-  if (!k) return;
+  if (!k || ["cancelled", "billed"].includes(k.status)) return;
   const prevStatus = k.status;
   k.status = "cancelled";
   state.cancelledCount = (state.cancelledCount || 0) + 1;
   restoreRecipeForItems(k.items);
   if (getTableTotal(k.tableId) === 0) {
     const t = state.tables.find(tb => tb.id === k.tableId);
-    if (t && t.status === "occupied") { t.status = "free"; t.since = null; }
+    if (t && k.orderType === "Dine-In" && ["occupied", "billing"].includes(t.status)) {
+      t.status = "free"; t.since = null; t.guests = 0;
+    }
   }
   saveState("kot_cancel");
   render();
@@ -928,19 +957,23 @@ function deleteMenuItem(id) {
 // =====================================================================
 function renderBilling() {
   const billableTables = state.tables.filter(t => getTableTotal(t.id) > 0);
-  if (!billingTableId && billableTables[0]) billingTableId = billableTables[0].id;
+  if (!billableTables.some(t => t.id === billingTableId)) {
+    billingTableId = billableTables[0]?.id || "";
+    billingDiscount = 0;
+  }
   if (!billingKhataId && state.khata[0]) billingKhataId = state.khata[0].id;
 
   const activeKots = state.kots.filter(k => k.tableId === billingTableId && k.status !== "billed" && k.status !== "cancelled");
-  const combined = {};
+  const combined = new Map();
   activeKots.forEach(k => k.items.forEach(i => {
-    if (!combined[i.name]) combined[i.name] = { name: i.name, price: i.price, qty: 0 };
-    combined[i.name].qty += i.qty;
+    const key = JSON.stringify([i.name, i.price]);
+    if (!combined.has(key)) combined.set(key, { name: i.name, price: i.price, qty: 0 });
+    combined.get(key).qty += i.qty;
   }));
-  const items = Object.values(combined);
+  const items = Array.from(combined.values());
   const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
   const cgst = +(subtotal * (state.restaurant.taxRate / 2)).toFixed(2);
-  const sgst = cgst;
+  const sgst = +(+(subtotal * state.restaurant.taxRate).toFixed(2) - cgst).toFixed(2);
   const total = Math.max(0, +(subtotal + cgst + sgst - Number(billingDiscount || 0)).toFixed(2));
   const perGuest = billingSplit > 0 ? total / billingSplit : total;
   const upiUri = `upi://pay?pa=${encodeURIComponent(state.restaurant.upiId || "spiceroute@upi")}&pn=${encodeURIComponent(state.restaurant.name)}&am=${total.toFixed(2)}&cu=INR`;
@@ -966,7 +999,7 @@ function renderBilling() {
     <div class="two-col">
       <div class="card">
         <div class="form-grid no-print" style="margin-bottom:14px;">
-          <div class="field"><label>Table with Open KOTs</label><select class="select" onchange="billingTableId=this.value; render();"><option value="">-- Select table --</option>${billableTables.map(t => `<option value="${t.id}" ${t.id === billingTableId ? "selected" : ""}>${t.name} (${formatINR(getTableTotal(t.id))})</option>`).join("")}</select></div>
+          <div class="field"><label>Table with Open KOTs</label><select class="select" onchange="billingTableId=this.value; billingDiscount=0; render();"><option value="">-- Select table --</option>${billableTables.map(t => `<option value="${t.id}" ${t.id === billingTableId ? "selected" : ""}>${t.name} (${formatINR(getTableTotal(t.id))})</option>`).join("")}</select></div>
           <div class="field"><label>Payment Mode</label><select class="select" onchange="billingPayment=this.value; render();">${["UPI", "Card", "Cash", "Khata"].map(pm => `<option ${billingPayment === pm ? "selected" : ""}>${pm}</option>`).join("")}</select></div>
           <div class="field"><label>Discount (₹)</label><input class="input" id="billingDiscountInput" type="number" min="0" value="${billingDiscount}" oninput="onBillingDiscount(this.value)" /></div>
           <div class="field"><label>Split Bill (Guests)</label><select class="select" onchange="billingSplit=Number(this.value); render();">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${billingSplit === n ? "selected" : ""}>${n} ${n === 1 ? "person" : "guests"}</option>`).join("")}</select></div>
@@ -1028,9 +1061,9 @@ function onBillsSearch(val) {
 }
 
 function onBillingDiscount(val) {
-  billingDiscount = val; render();
+  billingDiscount = Math.max(0, Number(val) || 0); render();
   const next = document.getElementById("billingDiscountInput");
-  if (next) { next.focus(); const len = String(next.value).length; next.setSelectionRange(len, len); }
+  next?.focus();
 }
 
 function openZReport() {
@@ -1083,10 +1116,15 @@ function settleBill() {
   if (!activeKots.length) return;
   const items = [];
   let type = "Dine-In";
-  activeKots.forEach(k => { type = k.orderType || type; k.items.forEach(i => items.push({ name: i.name, qty: i.qty, price: i.price })); k.status = "billed"; });
+  activeKots.forEach(k => { type = k.orderType || type; k.items.forEach(i => items.push({ name: i.name, qty: i.qty, price: i.price })); });
   const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
   const tax = +(subtotal * state.restaurant.taxRate).toFixed(2);
   const discount = Number(billingDiscount || 0);
+  if (!Number.isFinite(discount) || discount < 0 || discount > +(subtotal + tax).toFixed(2))
+    return showToast("Enter a discount between zero and the bill amount.");
+  if (billingPayment === "Khata" && !state.khata.some(k => k.id === billingKhataId))
+    return showToast("Select a Khata account before settling.");
+  activeKots.forEach(k => { k.status = "billed"; });
   const total = Math.max(0, +(subtotal + tax - discount).toFixed(2));
   const invId = nextInvId();
   state.bills.unshift({ id: invId, tableId: billingTableId, orderType: type, time: nowTime(), payment: billingPayment, subtotal, tax, discount, total, items });
@@ -1239,7 +1277,7 @@ function renderStock() {
 function restockItem(id, amount) {
   const s = state.stock.find(x => x.id === id);
   if (!s) return;
-  s.qty = +(s.qty + amount).toFixed(1);
+  s.qty = +(s.qty + amount).toFixed(6);
   saveState("restock"); showToast(`Restocked ${s.name} (+${amount} ${s.unit})`); render();
 }
 
@@ -1338,7 +1376,7 @@ function commitScannedBill() {
   let matched = 0;
   bill.items.forEach(it => {
     const s = state.stock.find(st => st.id === it.stockId);
-    if (s) { s.qty = +(s.qty + it.qty).toFixed(1); matched++; }
+    if (s) { s.qty = +(s.qty + it.qty).toFixed(6); matched++; }
   });
   const total = +(bill.items.reduce((s, i) => s + i.qty * i.rate, 0) * 1.05).toFixed(2);
   state.supplierBills.unshift({ billNo: bill.billNo, supplier: bill.supplier, date: bill.date, itemsCount: bill.items.length, total, checks: bill.isRealOCR ? "OCR ✓" : "10/10" });
@@ -1500,6 +1538,10 @@ function renderGuestMode() {
   document.getElementById("staffShell").classList.add("hidden");
   const root = document.getElementById("guestRoot");
   root.classList.remove("hidden");
+  if (!state.tables.some(t => t.id === guestModeTable)) {
+    root.textContent = "This table is unavailable. Please ask staff for a new QR code.";
+    return;
+  }
   const q = guestSearch.trim().toLowerCase();
   const filtered = state.menu.filter(m => {
     if (guestVegOnly && !m.veg) return false;
@@ -1552,6 +1594,7 @@ function guestUpdateQty(id, delta) {
 function placeGuestOrder() {
   if (!guestCart.length) return;
   const kot = createKOTRecord(guestModeTable, "Dine-In", guestCart, "Guest QR Self-Order");
+  if (!kot) return showToast("Check your table and item availability. Try reducing quantities.");
   guestCart = []; showToast(`Order ${kot.id} sent straight to Kitchen!`); renderGuestMode();
 }
 
@@ -1626,8 +1669,9 @@ setInterval(() => {
 function handleRouteFromHash() {
   const raw = location.hash.replace("#", "").trim();
   if (raw.startsWith("guest")) {
-    const m = raw.match(/table=([^&]+)/i);
-    guestModeTable = m ? decodeURIComponent(m[1]).toUpperCase() : "T1";
+    const id = new URLSearchParams(raw.split("?")[1]).get("table")?.toUpperCase() || "T1";
+    if (guestModeTable !== id) guestCart = [];
+    guestModeTable = id;
     renderGuestMode(); return;
   }
   guestModeTable = null;
