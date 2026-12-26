@@ -1,37 +1,71 @@
 // =====================================================================
-// js/commands.js — "Say it once. It gets done." Hinglish + English Parser
-// Supports live preview on every keystroke, stock availability checks,
-// and optional Google AI Studio (Gemini) fallback for complex sentences.
+// js/commands.js — "Say it once. It gets done." Hinglish + STT Parser
+// Uses longest-first span consumption + word-order normalization so
+// phrases like "2 panner butter masala 2 garlic naan" parse 100% accurately
+// without double-matching "naan" or dropping swapped dish names.
 // =====================================================================
 const CMD_NUMBER_WORDS = {
-  a: 1, an: 1, ek: 1, one: 1,
-  do: 2, be: 2, two: 2,
+  a: 1, an: 1, ek: 1, one: 1, won: 1,
+  do: 2, be: 2, two: 2, to: 2, too: 2,
   teen: 3, tran: 3, three: 3,
   char: 4, chaar: 4, four: 4,
   paanch: 5, panch: 5, five: 5,
-  chha: 6, che: 6, six: 6
+  chha: 6, che: 6, six: 6,
+  saat: 7, seven: 7,
+  aath: 8, eight: 8,
+  nau: 9, nine: 9,
+  das: 10, ten: 10
 };
 
+// Common Speech-to-Text spelling/phonetic normalizations for Indian dishes
+const STT_REPLACEMENTS = [
+  [/\bpanner\b/gi, "paneer"],
+  [/\bpanir\b/gi, "paneer"],
+  [/\bmasla\b/gi, "masala"],
+  [/\bbiriyani\b/gi, "biryani"],
+  [/\bbiryani\b/gi, "biryani"],
+  [/\bnan\b/gi, "naan"],
+  [/\bchas\b/gi, "chaas"],
+  [/\bchhas\b/gi, "chaas"],
+  [/\btika\b/gi, "tikka"],
+  [/\bkebab\b/gi, "kabab"],
+  [/\bchilli\b/gi, "chilly"],
+  [/\bhyderabadi\b/gi, "hyderabadi"],
+  [/\btanduri\b/gi, "tandoori"]
+];
+
 const DISH_ALIASES = {
-  "chaas": "Masala Chaas",
-  "buttermilk": "Masala Chaas",
-  "roti": "Tandoori Roti",
+  "paneer butter masala": "Butter Paneer Masala",
+  "butter paneer": "Butter Paneer Masala",
+  "paneer masala": "Butter Paneer Masala",
+  "chicken tikka": "Chicken Malai Tikka",
+  "malai tikka": "Chicken Malai Tikka",
+  "crispy corn": "Crispy Corn Chilly",
+  "corn chilly": "Crispy Corn Chilly",
+  "hara bhara": "Hara Bhara Kabab",
+  "kabab": "Hara Bhara Kabab",
+  "veg biryani": "Veg Hyderabadi Biryani",
+  "chicken biryani": "Chicken Dum Biryani",
+  "dum biryani": "Chicken Dum Biryani",
+  "biryani": "Veg Hyderabadi Biryani",
+  "dal makhni": "Dal Makhani",
+  "dal": "Dal Makhani",
   "butter naan": "Butter Naan",
   "garlic naan": "Garlic Naan",
   "naan": "Butter Naan",
-  "dal": "Dal Makhani",
-  "paneer masala": "Butter Paneer Masala",
-  "butter paneer": "Butter Paneer Masala",
-  "veg biryani": "Veg Hyderabadi Biryani",
-  "chicken biryani": "Chicken Dum Biryani",
-  "biryani": "Veg Hyderabadi Biryani",
-  "corn": "Crispy Corn Chilly",
-  "kabab": "Hara Bhara Kabab",
-  "coffee": "Cold Coffee",
+  "tandoori roti": "Tandoori Roti",
+  "roti": "Tandoori Roti",
+  "masala chaas": "Masala Chaas",
+  "chaas": "Masala Chaas",
+  "buttermilk": "Masala Chaas",
+  "fresh lime soda": "Fresh Lime Soda",
   "lime soda": "Fresh Lime Soda",
-  "nimbu": "Fresh Lime Soda",
-  "brownie": "Sizzling Brownie",
-  "gulab jamun": "Gulab Jamun (2 pcs)"
+  "nimbu soda": "Fresh Lime Soda",
+  "cold coffee": "Cold Coffee",
+  "coffee": "Cold Coffee",
+  "gulab jamun": "Gulab Jamun (2 pcs)",
+  "sizzling brownie": "Sizzling Brownie",
+  "brownie": "Sizzling Brownie"
 };
 
 const NOTE_ALIASES = [
@@ -46,9 +80,25 @@ const NOTE_ALIASES = [
   ["parcel", "Parcel pack"]
 ];
 
+function normalizeSttText(raw) {
+  let out = String(raw || "").toLowerCase();
+  for (const [rx, rep] of STT_REPLACEMENTS) {
+    out = out.replace(rx, rep);
+  }
+  return out.replace(/[,+&]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function parseQtyToken(tok) {
+  if (!tok) return 1;
+  const t = tok.toLowerCase();
+  if (CMD_NUMBER_WORDS[t] !== undefined) return CMD_NUMBER_WORDS[t];
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
 function parseCommandIntent(raw) {
   const text = String(raw || "").trim();
-  const s = text.toLowerCase();
+  const s = normalizeSttText(text);
   if (!text) return null;
 
   const navMap = {
@@ -98,7 +148,7 @@ function parseCommandIntent(raw) {
     };
   }
 
-  if (s.startsWith("task:") || s.startsWith("assign")) {
+  if (text.toLowerCase().startsWith("task:") || text.toLowerCase().startsWith("assign")) {
     const clean = text.replace(/^(task:|assign)\s*/i, "").trim();
     const matchedStaff = state.staff.find(st => clean.toLowerCase().includes(st.name.split(" ")[0].toLowerCase())) || state.staff[0];
     const dueMatch = clean.match(/(?:before|by|at)\s+([0-9:]+(?:\s*[ap]m)?)/i);
@@ -112,34 +162,44 @@ function parseCommandIntent(raw) {
     };
   }
 
-  // Order KOT parser — matches exact menu names + Hinglish aliases
+  // Extract table & order type from normalized string, then strip table token before dish matching
   const tableMatch = s.match(/\b(t(?:[1-9]\d?))\b/i);
-  const matchedMap = new Map();
-  const numPattern = `(\\d+|${Object.keys(CMD_NUMBER_WORDS).join("|")})?`;
+  let work = s.replace(/\b(t(?:[1-9]\d?))\b/gi, " ").replace(/\s+/g, " ").trim();
 
+  // Build candidate (phrase -> menuItem) sorted LONGEST-FIRST so "garlic naan" beats "naan"
+  const candidates = [];
   state.menu.forEach(m => {
-    const escaped = m.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const rx = new RegExp(`(?:^|\\s|,)${numPattern}\\s*${escaped}`, "i");
-    const found = s.match(rx);
-    if (found) {
-      const rawQ = (found[1] || "1").toLowerCase();
-      const qty = CMD_NUMBER_WORDS[rawQ] || Number(rawQ) || 1;
-      matchedMap.set(m.id, { menuId: m.id, name: m.name, price: m.price, qty });
+    const cleanName = m.name.toLowerCase().replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+    candidates.push({ phrase: m.name.toLowerCase(), menuItem: m });
+    if (cleanName && cleanName !== m.name.toLowerCase()) {
+      candidates.push({ phrase: cleanName, menuItem: m });
     }
   });
-
   Object.entries(DISH_ALIASES).forEach(([alias, targetName]) => {
-    const menuItem = state.menu.find(m => m.name === targetName);
-    if (!menuItem || matchedMap.has(menuItem.id)) return;
-    const esc = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const rx = new RegExp(`(?:^|\\s|,)${numPattern}\\s*\\b${esc}\\b`, "i");
-    const found = s.match(rx);
-    if (found) {
-      const rawQ = (found[1] || "1").toLowerCase();
-      const qty = CMD_NUMBER_WORDS[rawQ] || Number(rawQ) || 1;
-      matchedMap.set(menuItem.id, { menuId: menuItem.id, name: menuItem.name, price: menuItem.price, qty });
-    }
+    const m = state.menu.find(x => x.name === targetName);
+    if (m) candidates.push({ phrase: alias.toLowerCase(), menuItem: m });
   });
+  candidates.sort((a, b) => b.phrase.length - a.phrase.length);
+
+  const numPattern = `(\\d+|${Object.keys(CMD_NUMBER_WORDS).join("|")})?`;
+  const matchedMap = new Map();
+
+  for (const cand of candidates) {
+    const esc = cand.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rx = new RegExp(`(?:^|\\s)(?:${numPattern}\\s+)?\\b${esc}\\b`, "gi");
+    let m;
+    while ((m = rx.exec(work)) !== null) {
+      const qty = parseQtyToken(m[1]);
+      const prev = matchedMap.get(cand.menuItem.id);
+      if (prev) prev.qty += qty;
+      else matchedMap.set(cand.menuItem.id, { menuId: cand.menuItem.id, name: cand.menuItem.name, price: cand.menuItem.price, qty });
+
+      // Consume the matched span with spaces so shorter aliases ("naan") cannot double-match
+      const blank = " ".repeat(m[0].length);
+      work = work.slice(0, m.index) + blank + work.slice(m.index + m[0].length);
+      rx.lastIndex = 0;
+    }
+  }
 
   const items = Array.from(matchedMap.values());
   if (items.length) {

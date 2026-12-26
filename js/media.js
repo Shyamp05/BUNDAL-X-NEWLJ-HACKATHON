@@ -123,6 +123,7 @@ function toggleSound() {
 
 let __activeVoiceRec = null;
 let __voiceTarget = null;
+let __voiceKeepAlive = false;
 
 function applySpokenPhraseToCart(transcript) {
   const s = String(transcript || "").trim().toLowerCase();
@@ -203,6 +204,7 @@ function updateVoiceButtonUI() {
 }
 
 function stopVoiceCapture() {
+  __voiceKeepAlive = false;
   const rec = __activeVoiceRec;
   __activeVoiceRec = null;
   __voiceTarget = null;
@@ -237,6 +239,7 @@ function startVoiceCapture(target = "cmd") {
   rec.interimResults = true;
   __activeVoiceRec = rec;
   __voiceTarget = target;
+  __voiceKeepAlive = target === "pos";
   updateVoiceButtonUI();
 
   if (target === "pos") {
@@ -267,15 +270,23 @@ function startVoiceCapture(target = "cmd") {
   };
 
   rec.onerror = (ev) => {
-    if (ev.error !== "no-speech" && ev.error !== "aborted") {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+      __voiceKeepAlive = false;
+      showToast("Microphone permission denied");
+    } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
+      __voiceKeepAlive = false;
       showToast("Voice capture cancelled or mic blocked");
     }
   };
 
   rec.onend = () => {
     if (__activeVoiceRec === rec) {
+      if (__voiceKeepAlive && __voiceTarget === "pos") {
+        try { rec.start(); return; } catch (e) {}
+      }
       __activeVoiceRec = null;
       __voiceTarget = null;
+      __voiceKeepAlive = false;
     }
     updateVoiceButtonUI();
   };
