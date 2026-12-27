@@ -3,6 +3,19 @@
 // Paired with: qr.js, data.js, js/store.js, js/media.js,
 //              js/gemini.js, js/commands.js
 // =====================================================================
+const THEME_KEY = "restaurant_bundal_theme_v1";
+const AUTH_SESSION_KEY = "restaurant_bundal_auth_v1";
+const ROLE_PASSWORD = "1234";
+
+let selectedLoginRole = "owner";
+let currentTheme = (() => {
+  try {
+    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  } catch (e) {
+    return "light";
+  }
+})();
+
 let state = loadState();
 let settings = loadSettings();
 let currentView = "overview";
@@ -15,6 +28,14 @@ let guestVegOnly = false;
 let cart = [];
 let selectedTableId = "T1";
 let orderType = "Dine-In";
+let takeawayName = "";
+let takeawayPhone = "";
+let takeawayPickup = "ASAP (15 min)";
+let deliveryChannel = "Direct";
+let deliveryCustomer = "";
+let deliveryOrderRef = "";
+let deliveryPhone = "";
+let deliveryAddress = "";
 let orderSearch = "";
 let vegOnly = false;
 let menuCategoryFilter = "All";
@@ -86,12 +107,156 @@ function openSecondScreen(viewName) {
   showToast(`Opened live synced #${viewName} window!`);
 }
 
+function isAuthenticated() {
+  try {
+    const saved = sessionStorage.getItem(AUTH_SESSION_KEY);
+    return !!(saved && ROLE_CONFIG[saved]);
+  } catch (e) {
+    return false;
+  }
+}
+
+function getAuthRole() {
+  try {
+    const saved = sessionStorage.getItem(AUTH_SESSION_KEY);
+    return saved && ROLE_CONFIG[saved] ? saved : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+const MOON_ICON_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+const SUN_ICON_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`;
+
+function applyTheme(theme) {
+  currentTheme = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", currentTheme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", currentTheme === "dark" ? "#0E1117" : "#F4F6FA");
+  const isDark = currentTheme === "dark";
+  ["themeToggleBtn", "loginThemeBtn"].forEach(id => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.innerHTML = isDark ? SUN_ICON_SVG : MOON_ICON_SVG;
+    btn.setAttribute("aria-pressed", String(isDark));
+    btn.setAttribute("title", isDark ? "Switch to Light Mode" : "Switch to Dark Mode");
+    btn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+  });
+}
+
+function toggleTheme() {
+  const next = currentTheme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  showToast(next === "dark" ? "Dark mode ON" : "Light mode ON");
+}
+
+function selectLoginRole(role) {
+  if (!ROLE_CONFIG[role]) return;
+  selectedLoginRole = role;
+  document.querySelectorAll("[data-login-role]").forEach(btn => {
+    const active = btn.dataset.loginRole === role;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+  const label = ROLE_CONFIG[role].label;
+  const lblEl = document.getElementById("loginSelectedRoleLabel");
+  if (lblEl) lblEl.textContent = label;
+  const subBtn = document.getElementById("loginSubmitBtn");
+  if (subBtn) subBtn.textContent = `Login as ${label} →`;
+  const errEl = document.getElementById("loginError");
+  if (errEl) errEl.textContent = "";
+}
+
+function showLoginGate(presetRole = null) {
+  const overlay = document.getElementById("loginOverlay");
+  if (!overlay) return;
+  selectLoginRole(presetRole && ROLE_CONFIG[presetRole] ? presetRole : (getAuthRole() || "owner"));
+  const cancelBtn = document.getElementById("loginCancelBtn");
+  if (cancelBtn) {
+    const authedRole = getAuthRole();
+    cancelBtn.classList.toggle("hidden", !authedRole);
+    if (authedRole) cancelBtn.textContent = `← Cancel & stay as ${ROLE_CONFIG[authedRole].label}`;
+  }
+  const pw = document.getElementById("loginPassword");
+  if (pw) {
+    pw.value = "";
+    pw.type = "password";
+  }
+  const toggleBtn = document.getElementById("loginPwToggleBtn");
+  if (toggleBtn) toggleBtn.setAttribute("aria-label", "Show password");
+  const errEl = document.getElementById("loginError");
+  if (errEl) errEl.textContent = "";
+  overlay.classList.remove("hidden");
+  document.getElementById("staffShell")?.setAttribute("aria-hidden", "true");
+  setTimeout(() => pw?.focus(), 40);
+}
+
+function hideLoginGate() {
+  document.getElementById("loginOverlay")?.classList.add("hidden");
+  document.getElementById("staffShell")?.removeAttribute("aria-hidden");
+}
+
+function toggleLoginPassword() {
+  const pw = document.getElementById("loginPassword");
+  const btn = document.getElementById("loginPwToggleBtn");
+  if (!pw) return;
+  const show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  if (btn) btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  pw.focus();
+}
+
+function handleLoginSubmit(e) {
+  e.preventDefault();
+  const pw = document.getElementById("loginPassword");
+  const errEl = document.getElementById("loginError");
+  const card = document.getElementById("loginCard");
+  const entered = (pw?.value || "").trim();
+  if (entered !== ROLE_PASSWORD) {
+    if (errEl) errEl.textContent = "Incorrect password. Please try again.";
+    if (card) {
+      card.classList.remove("shake");
+      void card.offsetWidth;
+      card.classList.add("shake");
+    }
+    if (pw) { pw.value = ""; pw.focus(); }
+    return;
+  }
+  try { sessionStorage.setItem(AUTH_SESSION_KEY, selectedLoginRole); } catch (err) {}
+  hideLoginGate();
+  const rawHash = location.hash.replace("#", "").trim();
+  currentRole = selectedLoginRole;
+  document.querySelectorAll(".role-pill").forEach(b => {
+    const active = b.dataset.role === currentRole;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
+  applyRoleVisibility();
+  const allowed = ROLE_CONFIG[currentRole].views;
+  const target = allowed.includes(rawHash) ? rawHash : ROLE_CONFIG[currentRole].landing;
+  showToast(`Welcome, ${ROLE_CONFIG[currentRole].label}!`);
+  switchView(target);
+}
+
+function requestRoleSwitch(role) {
+  if (!ROLE_CONFIG[role]) return;
+  if (role === currentRole && isAuthenticated()) return;
+  showLoginGate(role);
+}
+
+function logoutStaff() {
+  try { sessionStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+  showLoginGate(currentRole);
+  showToast("Signed out — select role to sign in");
+}
+
 function updateBadges() {
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   set("badge-tables", state.tables.filter(t => t.status === "occupied" || t.status === "billing").length);
   set("badge-orders", state.kots.filter(k => k.status !== "cancelled").length);
   set("badge-kitchen", state.kots.filter(k => k.status === "new" || k.status === "preparing" || k.status === "ready").length);
-  set("badge-billing", state.tables.filter(t => t.status === "billing" || getTableTotal(t.id) > 0).length);
+  set("badge-billing", getOpenOrderRefs().length);
   set("badge-stock", getLowStockItems().length);
   set("badge-khata", state.khata.filter(k => k.balance > 0).length);
   set("badge-tasks", state.tasks.filter(t => t.status !== "done").length);
@@ -264,8 +429,9 @@ function toggleHeroVideo() {
   else { vid.pause(); heroVideoPlaying = false; if (btn) btn.textContent = "Play"; }
 }
 
-function createKOTRecord(tableId, type, items, note = "") {
-  if (!state.tables.some(t => t.id === tableId) || !items.length) return null;
+function createKOTRecord(tableId, type, items, note = "", meta = {}) {
+  const isDineIn = type === "Dine-In";
+  if ((isDineIn && !state.tables.some(t => t.id === tableId)) || !items.length) return null;
   const lines = [];
   const needed = new Map();
   for (const item of items) {
@@ -280,9 +446,11 @@ function createKOTRecord(tableId, type, items, note = "") {
     }
     lines.push({ menuId: dish.id, name: dish.name, qty: item.qty, price: dish.price, recipe });
   }
+  const kotNum = String(state.counters.kot).padStart(3, "0");
+  const refId = isDineIn ? tableId : `${type === "Takeaway" ? "TA" : "DL"}-${kotNum}`;
   const kot = {
     id: nextKotId(),
-    tableId,
+    tableId: refId,
     orderType: type,
     time: nowTime(),
     createdAt: Date.now(),
@@ -290,12 +458,25 @@ function createKOTRecord(tableId, type, items, note = "") {
     note: note.trim(),
     items: lines
   };
+  if (type === "Takeaway") {
+    kot.customerName = (meta.customerName || "").trim();
+    kot.phone = (meta.phone || "").trim();
+    kot.pickupTime = (meta.pickupTime || "ASAP (15 min)").trim();
+  } else if (type === "Delivery") {
+    kot.deliveryChannel = (meta.deliveryChannel || "Direct").trim();
+    kot.customerName = (meta.customerName || "").trim();
+    kot.orderRef = (meta.orderRef || "").trim();
+    kot.phone = (meta.phone || "").trim();
+    kot.address = (meta.address || "").trim();
+  }
   state.kots.unshift(kot);
   deductRecipeForItems(lines);
-  const table = state.tables.find(t => t.id === tableId);
-  if (table && type === "Dine-In") {
-    table.status = "occupied";
-    if (!table.since) table.since = nowTime();
+  if (isDineIn) {
+    const table = state.tables.find(t => t.id === refId);
+    if (table) {
+      table.status = "occupied";
+      if (!table.since) table.since = nowTime();
+    }
   }
   saveState("new_kot", "new_kot");
   playKitchenChime("new");
@@ -336,7 +517,7 @@ function render() {
 // 1. OVERVIEW
 // =====================================================================
 function buildHourlySVG() {
-  const running = state.tables.reduce((s, t) => s + getTableTotal(t.id), 0);
+  const running = getOpenRevenue();
   const data = state.hourlyBaseline.map((d, i) => i === state.hourlyBaseline.length - 1 ? { ...d, value: d.value + running } : d);
   const maxV = Math.max(...data.map(d => d.value), 500);
   const w = 480, h = 175, padB = 28, padT = 18, barW = 46;
@@ -345,9 +526,9 @@ function buildHourlySVG() {
     const bh = Math.max(8, (d.value / maxV) * (h - padB - padT));
     const x = 20 + idx * (barW + gap), y = h - padB - bh;
     return `
-      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="10" fill="${idx === data.length - 1 ? "#E4570F" : "#15171A"}" opacity="${idx === data.length - 1 ? "1" : "0.86"}" />
-      <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#4A4F59">₹${Math.round(d.value / 100) / 10}k</text>
-      <text x="${x + barW / 2}" y="${h - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="#4A4F59">${d.label}</text>
+      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="10" fill="${idx === data.length - 1 ? "#E4570F" : "var(--ink)"}" opacity="${idx === data.length - 1 ? "1" : "0.86"}" />
+      <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--mute)">₹${Math.round(d.value / 100) / 10}k</text>
+      <text x="${x + barW / 2}" y="${h - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--mute)">${d.label}</text>
     `;
   }).join("");
   return `<svg class="svg-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Hourly sales chart">${bars}</svg>`;
@@ -375,9 +556,9 @@ function buildChannelDonutSVG() {
   return `
     <div class="donut-layout">
       <svg width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Order channels">
-        <circle cx="64" cy="64" r="${r}" fill="none" stroke="#F0F2F6" stroke-width="16" />${arcs}
-        <text x="64" y="61" text-anchor="middle" font-size="18" font-weight="800" fill="#15171A">${total}</text>
-        <text x="64" y="76" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4A4F59">ORDERS</text>
+        <circle cx="64" cy="64" r="${r}" fill="none" stroke="var(--surface)" stroke-width="16" />${arcs}
+        <text x="64" y="61" text-anchor="middle" font-size="18" font-weight="800" fill="var(--ink)">${total}</text>
+        <text x="64" y="76" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--mute)">ORDERS</text>
       </svg>
       <div class="legend-list">
         ${segs.map(sg => `<div class="legend-item"><span><span class="legend-dot" style="background:${sg.color}"></span>${sg.label}</span><span>${sg.val} (${Math.round((sg.val / total) * 100)}%)</span></div>`).join("")}
@@ -388,7 +569,7 @@ function buildChannelDonutSVG() {
 
 function renderOverview() {
   const paidRevenue = state.bills.reduce((s, b) => s + b.total, 0);
-  const openRevenue = state.tables.reduce((s, t) => s + getTableTotal(t.id), 0);
+  const openRevenue = getOpenRevenue();
   const occupiedCount = state.tables.filter(t => t.status === "occupied" || t.status === "billing").length;
   const lowStock = getLowStockItems();
   const activeKots = state.kots.filter(k => k.status === "new" || k.status === "preparing").length;
@@ -481,7 +662,7 @@ function renderOverview() {
       <div class="card">
         <div class="card-header"><div style="display:flex; align-items:center; gap:10px;"><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.warehouse}" alt="" /><div><h3 class="card-title">Low Stock &amp; One-Tap Actions</h3><p class="card-sub">Bill Bundals + Google AI Studio</p></div></div></div>
         <div style="display:flex; flex-direction:column; gap:9px;">
-          ${lowStock.slice(0, 3).map(s => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; border-radius:14px; background:var(--red-soft);"><div><div style="font-weight:700; font-size:13.5px; color:var(--red);">Low: ${escapeHtml(s.name)}</div><div style="font-size:12px; color:#7f1d1d;">Only ${s.qty.toFixed(1)} ${s.unit} left (min ${s.minQty})</div></div><button type="button" class="btn btn-sm btn-ghost" onclick="restockItem('${s.id}', 5)">+5 ${s.unit}</button></div>`).join("") || `<div class="chip chip-free">All stock levels are healthy</div>`}
+          ${lowStock.slice(0, 3).map(s => `<div class="low-stock-row"><div><div class="low-stock-title">Low: ${escapeHtml(s.name)}</div><div class="low-stock-sub">Only ${s.qty.toFixed(1)} ${s.unit} left (min ${s.minQty})</div></div><button type="button" class="btn btn-sm btn-ghost" onclick="restockItem('${s.id}', 5)">+5 ${s.unit}</button></div>`).join("") || `<div class="chip chip-free">All stock levels are healthy</div>`}
           <button type="button" class="btn btn-primary" onclick="openModal('billScanModal')"><img class="btn-svg" src="${BUNDALS_ASSETS.icons.invoice}" alt="" /> Scan Supplier Bill (OCR + 10 Checks)</button>
           <button type="button" class="btn btn-ghost" onclick="openModal('settingsModal')"><img class="btn-svg" src="${BUNDALS_ASSETS.icons.gear}" alt="" /> Configure Google AI Studio Key</button>
         </div>
@@ -698,12 +879,42 @@ function renderOrders() {
       <div class="cart-panel">
         <div class="card-header" style="margin-bottom:10px;">
           <div style="display:flex; align-items:center; gap:8px;"><img src="${BUNDALS_ASSETS.icons.orders}" alt="" style="width:24px;height:24px;" /><h3 class="card-title">Current KOT</h3></div>
-          <span class="chip chip-occupied">${orderType === "Dine-In" ? selectedTableId : orderType}</span>
+          <span class="chip chip-occupied">${orderType === "Dine-In" ? selectedTableId : orderType === "Takeaway" ? `TA-${String(state.counters.kot).padStart(3, "0")}` : `DL-${String(state.counters.kot).padStart(3, "0")}`}</span>
         </div>
         <div class="order-type-switch">
           ${["Dine-In", "Takeaway", "Delivery"].map(tp => `<button type="button" class="order-type-btn ${orderType === tp ? "active" : ""}" onclick="orderType='${tp}'; render();"><img src="${getOrderTypeIcon(tp)}" alt="" /> ${tp}</button>`).join("")}
         </div>
-        <div class="field"><label>${orderType === "Dine-In" ? "Select Table" : "Reference Table / Counter"}</label><select class="select" onchange="selectedTableId=this.value; render();">${state.tables.map(t => `<option value="${t.id}" ${t.id === selectedTableId ? "selected" : ""}>${t.name} (${t.zone} · ${t.status})</option>`).join("")}</select></div>
+        ${orderType === "Dine-In" ? `
+          <div class="field"><label>Select Table</label><select class="select" onchange="selectedTableId=this.value; render();">${state.tables.map(t => `<option value="${t.id}" ${t.id === selectedTableId ? "selected" : ""}>${t.name} (${t.zone} · ${t.status})</option>`).join("")}</select></div>
+        ` : orderType === "Takeaway" ? `
+          <div class="kot-meta-box">
+            <div class="kot-token-row">
+              <span class="kot-meta-heading">Pickup Details</span>
+              <span class="chip chip-billing">Token #${String(state.counters.kot).padStart(3, "0")}</span>
+            </div>
+            <div class="kot-meta-grid">
+              <div class="field"><label>Customer</label><input class="input" value="${escapeHtml(takeawayName)}" oninput="takeawayName=this.value" placeholder="Rahul / Walk-in" /></div>
+              <div class="field"><label>Pickup Time</label><select class="select" onchange="takeawayPickup=this.value;">${["ASAP (15 min)", "20 min", "30 min", "45 min"].map(tm => `<option value="${tm}" ${takeawayPickup === tm ? "selected" : ""}>${tm}</option>`).join("")}</select></div>
+            </div>
+            <div class="field"><label>Phone</label><input class="input" type="tel" value="${escapeHtml(takeawayPhone)}" oninput="takeawayPhone=this.value" placeholder="Optional · 9825011223" /></div>
+          </div>
+        ` : `
+          <div class="kot-meta-box">
+            <div class="kot-token-row">
+              <span class="kot-meta-heading">Delivery Details</span>
+              <span class="chip chip-purple">${escapeHtml(deliveryChannel)} · DL-${String(state.counters.kot).padStart(3, "0")}</span>
+            </div>
+            <div class="kot-meta-grid">
+              <div class="field"><label>Channel</label><select class="select" onchange="deliveryChannel=this.value; render();">${["Direct", "Swiggy", "Zomato", "ONDC"].map(ch => `<option value="${ch}" ${deliveryChannel === ch ? "selected" : ""}>${ch}</option>`).join("")}</select></div>
+              <div class="field"><label>Order Ref</label><input class="input" value="${escapeHtml(deliveryOrderRef)}" oninput="deliveryOrderRef=this.value" placeholder="SWG-402" /></div>
+            </div>
+            <div class="kot-meta-grid">
+              <div class="field"><label>Customer</label><input class="input" value="${escapeHtml(deliveryCustomer)}" oninput="deliveryCustomer=this.value" placeholder="Priya Mehta" /></div>
+              <div class="field"><label>Phone</label><input class="input" type="tel" value="${escapeHtml(deliveryPhone)}" oninput="deliveryPhone=this.value" placeholder="9825044556" /></div>
+            </div>
+            <div class="field"><label>Address</label><input class="input" value="${escapeHtml(deliveryAddress)}" oninput="deliveryAddress=this.value" placeholder="Optional · SG Highway, Ahmedabad" /></div>
+          </div>
+        `}
         <div class="cart-list">
           ${cart.length ? cart.map(c => `<div class="cart-row"><div><div style="font-weight:700; font-size:13.5px;">${escapeHtml(c.name)}</div><div style="font-size:12px; color:var(--mute);">${formatINR(c.price)} each</div></div><div class="qty-ctrl"><button type="button" class="qty-btn" onclick="updateCartQty('${c.menuId}', -1)">−</button><span style="min-width:18px; text-align:center; font-weight:800;">${c.qty}</span><button type="button" class="qty-btn" onclick="updateCartQty('${c.menuId}', 1)">+</button></div></div>`).join("") : `<div style="text-align:center; padding:26px 12px; color:var(--mute); font-size:13px;">Tap dishes or use the mic to order in English.</div>`}
         </div>
@@ -754,10 +965,17 @@ function sendKOT() {
     return showToast("Mic stopped. Review the final items and tap Send KOT again.");
   }
   if (!cart.length) return;
-  const kot = createKOTRecord(selectedTableId, orderType, cart, orderNote);
+  const meta = orderType === "Takeaway"
+    ? { customerName: takeawayName, phone: takeawayPhone, pickupTime: takeawayPickup }
+    : orderType === "Delivery"
+      ? { deliveryChannel, customerName: deliveryCustomer, orderRef: deliveryOrderRef, phone: deliveryPhone, address: deliveryAddress }
+      : {};
+  const kot = createKOTRecord(orderType === "Dine-In" ? selectedTableId : null, orderType, cart, orderNote, meta);
   if (!kot) return showToast("Check the table and item availability. Try reducing quantities.");
   cart = []; orderNote = "";
-  showToast(`${kot.id} (${kot.orderType}) live-synced to Kitchen!`);
+  if (orderType === "Takeaway") { takeawayName = ""; takeawayPhone = ""; takeawayPickup = "ASAP (15 min)"; }
+  if (orderType === "Delivery") { deliveryCustomer = ""; deliveryOrderRef = ""; deliveryPhone = ""; deliveryAddress = ""; }
+  showToast(`${kot.id} (${kot.orderType} · ${kot.tableId}) live-synced to Kitchen!`);
   render();
 }
 
@@ -794,9 +1012,11 @@ function renderKitchen() {
             ${list.map(k => {
               const mins = elapsedMins(k.createdAt);
               const slaCls = getSlaClass(mins);
+              const metaLine = getOrderMetaSummary(k);
               return `
-                <div class="kot-card" style="${slaCls === "sla-late" && col.key !== "ready" ? "border-color:#fca5a5;" : ""}">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;"><strong>${k.id} · ${k.tableId}</strong><span class="sla-chip ${col.key === "ready" ? "sla-ok" : slaCls}" data-kot-ts="${k.createdAt}">${mins}m ago</span></div>
+                <div class="kot-card ${slaCls === "sla-late" && col.key !== "ready" ? "overdue" : ""}">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;"><strong>${k.id} · ${escapeHtml(k.tableId)}</strong><span class="sla-chip ${col.key === "ready" ? "sla-ok" : slaCls}" data-kot-ts="${k.createdAt}">${mins}m ago</span></div>
+                  ${metaLine ? `<div class="kot-sub-meta">${escapeHtml(metaLine)}</div>` : ""}
                   <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     <span class="chip ${k.orderType === "Delivery" ? "chip-purple" : k.orderType === "Takeaway" ? "chip-billing" : "chip-neutral"}"><img src="${getOrderTypeIcon(k.orderType)}" alt="" style="width:13px;height:13px;" /> ${k.orderType || "Dine-In"}</span>
                     ${k.note ? `<span class="chip chip-reserved">${escapeHtml(k.note)}</span>` : ""}
@@ -829,7 +1049,8 @@ function advanceKOT(id, nextStatus) {
   }
   if (nextStatus === "ready") {
     playKitchenChime("ready");
-    speakText(`${k.id.replace("-", " ")} ready for ${k.tableId}`);
+    const callTarget = k.orderType === "Dine-In" ? k.tableId : `${k.orderType} ${k.customerName || k.tableId}`;
+    speakText(`${k.id.replace("-", " ")} ready for ${callTarget}`);
   }
   saveState("kot_status", nextStatus === "ready" ? "ready" : null);
   showToast(`${id} moved to ${nextStatus.toUpperCase()}`);
@@ -956,14 +1177,16 @@ function deleteMenuItem(id) {
 // 6. BILLING, UPI QR, SPLIT, WHATSAPP & DAILY Z-REPORT
 // =====================================================================
 function renderBilling() {
-  const billableTables = state.tables.filter(t => getTableTotal(t.id) > 0);
-  if (!billableTables.some(t => t.id === billingTableId)) {
-    billingTableId = billableTables[0]?.id || "";
+  const billableRefs = getOpenOrderRefs();
+  if (!billableRefs.some(r => r.id === billingTableId)) {
+    billingTableId = billableRefs[0]?.id || "";
     billingDiscount = 0;
   }
   if (!billingKhataId && state.khata[0]) billingKhataId = state.khata[0].id;
 
   const activeKots = state.kots.filter(k => k.tableId === billingTableId && k.status !== "billed" && k.status !== "cancelled");
+  const activeMeta = activeKots[0] ? getOrderMetaSummary(activeKots[0]) : "";
+  const activeOrderType = activeKots[0]?.orderType || "Dine-In";
   const combined = new Map();
   activeKots.forEach(k => k.items.forEach(i => {
     const key = JSON.stringify([i.name, i.price]);
@@ -999,7 +1222,7 @@ function renderBilling() {
     <div class="two-col">
       <div class="card">
         <div class="form-grid no-print" style="margin-bottom:14px;">
-          <div class="field"><label>Table with Open KOTs</label><select class="select" onchange="billingTableId=this.value; billingDiscount=0; render();"><option value="">-- Select table --</option>${billableTables.map(t => `<option value="${t.id}" ${t.id === billingTableId ? "selected" : ""}>${t.name} (${formatINR(getTableTotal(t.id))})</option>`).join("")}</select></div>
+          <div class="field"><label>Table / Order with Open KOTs</label><select class="select" onchange="billingTableId=this.value; billingDiscount=0; render();"><option value="">-- Select table or order --</option>${billableRefs.map(r => `<option value="${escapeHtml(r.id)}" ${r.id === billingTableId ? "selected" : ""}>${escapeHtml(r.label)}</option>`).join("")}</select></div>
           <div class="field"><label>Payment Mode</label><select class="select" onchange="billingPayment=this.value; render();">${["UPI", "Card", "Cash", "Khata"].map(pm => `<option ${billingPayment === pm ? "selected" : ""}>${pm}</option>`).join("")}</select></div>
           <div class="field"><label>Discount (₹)</label><input class="input" id="billingDiscountInput" type="number" min="0" value="${billingDiscount}" oninput="onBillingDiscount(this.value)" /></div>
           <div class="field"><label>Split Bill (Guests)</label><select class="select" onchange="billingSplit=Number(this.value); render();">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${billingSplit === n ? "selected" : ""}>${n} ${n === 1 ? "person" : "guests"}</option>`).join("")}</select></div>
@@ -1007,7 +1230,7 @@ function renderBilling() {
         </div>
 
         <div class="receipt-box">
-          <div style="text-align:center; margin-bottom:10px;"><div class="receipt-brand"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" /><strong style="font-size:16px; font-family:var(--logo);">${escapeHtml(state.restaurant.name)}</strong></div><span style="font-size:12px; color:var(--mute);">${escapeHtml(state.restaurant.branch)} · GSTIN: ${escapeHtml(state.restaurant.gstin)}</span></div>
+          <div style="text-align:center; margin-bottom:10px;"><div class="receipt-brand"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" /><strong style="font-size:16px; font-family:var(--logo);">${escapeHtml(state.restaurant.name)}</strong></div><span style="font-size:12px; color:var(--mute);">${escapeHtml(state.restaurant.branch)} · GSTIN: ${escapeHtml(state.restaurant.gstin)}</span>${billingTableId ? `<div style="font-size:11.5px; font-weight:700; color:var(--mute); margin-top:4px;">${activeOrderType === "Dine-In" ? `Table ${escapeHtml(billingTableId)}` : `${escapeHtml(activeOrderType)} · ${escapeHtml(billingTableId)}${activeMeta ? ` · ${escapeHtml(activeMeta)}` : ""}`}</div>` : ""}</div>
           ${items.length ? items.map(i => `<div class="receipt-line"><span>${escapeHtml(i.name)} × ${i.qty}</span><span>${formatINR(i.price * i.qty)}</span></div>`).join("") : `<div style="color:var(--mute); text-align:center; padding:18px;">Select a table with running orders to generate a bill.</div>`}
           <div class="receipt-line" style="margin-top:8px;"><span>Subtotal</span><span>${formatINR(subtotal)}</span></div>
           <div class="receipt-line"><span>CGST (2.5%)</span><span>${formatINR(cgst)}</span></div>
@@ -1025,7 +1248,7 @@ function renderBilling() {
         ` : ""}
 
         <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;" class="no-print">
-          <button type="button" class="btn btn-primary" style="flex:1" onclick="settleBill()" ${items.length ? "" : "disabled"}>${billingPayment === "Khata" ? "Post to Khata & Free Table" : "Mark Paid & Free Table"}</button>
+          <button type="button" class="btn btn-primary" style="flex:1" onclick="settleBill()" ${items.length ? "" : "disabled"}>${billingPayment === "Khata" ? (isDiningTableId(billingTableId) ? "Post to Khata & Free Table" : "Post to Khata & Settle") : (isDiningTableId(billingTableId) ? "Mark Paid & Free Table" : "Mark Paid & Settle Order")}</button>
           <button type="button" class="btn btn-ghost" onclick="window.print()">Print Receipt</button>
         </div>
       </div>
@@ -1041,7 +1264,7 @@ function renderBilling() {
         <input class="input" id="billsSearchInput" style="margin-bottom:10px;" placeholder="Filter by invoice, table, or mode…" value="${escapeHtml(billsSearch)}" oninput="onBillsSearch(this.value)" />
         <div class="data-table-wrap">
           <table class="data-table">
-            <thead><tr><th>Invoice</th><th>Table</th><th>Mode</th><th>Total</th></tr></thead>
+            <thead><tr><th>Invoice</th><th>Table / Ref</th><th>Mode</th><th>Total</th></tr></thead>
             <tbody>
               ${filteredBills.map(b => `<tr><td><strong>${b.id}</strong><div style="font-size:11.5px; color:var(--mute);">${b.time}</div></td><td>${b.tableId}</td><td><span class="chip ${b.payment === "Khata" ? "chip-reserved" : "chip-neutral"}">${b.payment}</span></td><td><strong>${formatINR(b.total)}</strong></td></tr>`).join("")}
             </tbody>
@@ -1104,7 +1327,9 @@ function openZReport() {
 
 function shareBillWhatsApp(subtotal, gst, total) {
   const activeKots = state.kots.filter(k => k.tableId === billingTableId && k.status !== "billed" && k.status !== "cancelled");
-  const lines = [`*${state.restaurant.name}*`, `Table: ${billingTableId} | GSTIN: ${state.restaurant.gstin}`, "----------------"];
+  const k0 = activeKots[0];
+  const refLabel = k0 && k0.orderType !== "Dine-In" ? `${k0.orderType}: ${billingTableId}` : `Table: ${billingTableId}`;
+  const lines = [`*${state.restaurant.name}*`, `${refLabel} | GSTIN: ${state.restaurant.gstin}`, "----------------"];
   activeKots.forEach(k => k.items.forEach(i => lines.push(`${i.name} x${i.qty} = ${formatINR(i.price * i.qty)}`)));
   lines.push("----------------", `Subtotal: ${formatINR(subtotal)}`, `GST (5%): ${formatINR(gst)}`, `Discount: -${formatINR(billingDiscount)}`, `*Grand Total: ${formatINR(total)}*`, `UPI: ${state.restaurant.upiId}`);
   window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
@@ -1116,6 +1341,7 @@ function settleBill() {
   if (!activeKots.length) return;
   const items = [];
   let type = "Dine-In";
+  const firstMeta = activeKots[0] || {};
   activeKots.forEach(k => { type = k.orderType || type; k.items.forEach(i => items.push({ name: i.name, qty: i.qty, price: i.price })); });
   const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
   const tax = +(subtotal * state.restaurant.taxRate).toFixed(2);
@@ -1127,7 +1353,11 @@ function settleBill() {
   activeKots.forEach(k => { k.status = "billed"; });
   const total = Math.max(0, +(subtotal + tax - discount).toFixed(2));
   const invId = nextInvId();
-  state.bills.unshift({ id: invId, tableId: billingTableId, orderType: type, time: nowTime(), payment: billingPayment, subtotal, tax, discount, total, items });
+  const billRecord = { id: invId, tableId: billingTableId, orderType: type, time: nowTime(), payment: billingPayment, subtotal, tax, discount, total, items };
+  ["customerName", "phone", "pickupTime", "deliveryChannel", "orderRef", "address"].forEach(field => {
+    if (firstMeta[field]) billRecord[field] = firstMeta[field];
+  });
+  state.bills.unshift(billRecord);
   if (billingPayment === "Khata") {
     const kh = state.khata.find(k => k.id === billingKhataId);
     if (kh) { kh.balance = +(kh.balance + total).toFixed(2); kh.lastVisit = "Today"; }
@@ -1136,7 +1366,7 @@ function settleBill() {
   if (table) { table.status = "free"; table.since = null; table.guests = 0; table.reservedFor = ""; }
   billingTableId = ""; billingDiscount = 0;
   saveState("bill_settled");
-  showToast(`${invId} settled (${billingPayment}) · Table is now free`);
+  showToast(`${invId} settled (${billingPayment})${table ? " · Table is now free" : ""}`);
   render();
 }
 
@@ -1237,7 +1467,7 @@ function renderStock() {
     </div>
 
     ${Object.keys(suppliers).length ? `
-      <div class="card" style="margin-bottom:16px; border-color:#f6c6c6; background:#fffafa;">
+      <div class="card po-alert-card" style="margin-bottom:16px;">
         <div class="card-header" style="margin-bottom:10px;"><div><h3 class="card-title" style="color:var(--red);">Auto-Generated Supplier Purchase Orders</h3><p class="card-sub">Grouped by supplier for instant WhatsApp reorder</p></div></div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           ${Object.entries(suppliers).map(([sup, list]) => `<button type="button" class="btn btn-ghost btn-sm" onclick="sendSupplierPO('${sup.replace(/'/g, "\\'")}')">PO: ${escapeHtml(sup)} (${list.length} low) → WhatsApp</button>`).join("")}
@@ -1447,12 +1677,12 @@ function renderAI() {
       </div>
       <div class="card">
         <h3 class="card-title" style="margin-bottom:10px;">One-Click Insights</h3>
-        <button type="button" class="prompt-chip" onclick="askQuickAI('What is today\'s revenue and GST summary?')"><img src="${BUNDALS_ASSETS.icons.billing}" alt="" /> Revenue &amp; GST summary</button>
-        <button type="button" class="prompt-chip" onclick="askQuickAI('How much Khata credit is pending?')"><img src="${BUNDALS_ASSETS.icons.khata}" alt="" /> Pending Khata dues</button>
-        <button type="button" class="prompt-chip" onclick="askQuickAI('Which stock items are low or 86d?')"><img src="${BUNDALS_ASSETS.icons.alert}" alt="" /> Low stock &amp; 86'd dishes</button>
-        <button type="button" class="prompt-chip" onclick="askQuickAI('Which dishes have the highest recipe profit margin?')"><img src="${BUNDALS_ASSETS.icons.pie}" alt="" /> Recipe profit margins</button>
-        <button type="button" class="prompt-chip" onclick="askQuickAI('Weather upsell idea for Ahmedabad right now')"><img src="${BUNDALS_ASSETS.icons.weather}" alt="" /> Live weather upsell</button>
-        <button type="button" class="prompt-chip" onclick="askQuickAI('How is the kitchen queue doing?')"><img src="${BUNDALS_ASSETS.icons.delivery}" alt="" /> Kitchen &amp; delivery pulse</button>
+        <button type="button" class="prompt-chip" data-prompt="What is today's revenue and GST summary?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.billing}" alt="" /> Revenue &amp; GST summary</button>
+        <button type="button" class="prompt-chip" data-prompt="How much Khata credit is pending?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.khata}" alt="" /> Pending Khata dues</button>
+        <button type="button" class="prompt-chip" data-prompt="Which stock items are low or 86d?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.alert}" alt="" /> Low stock &amp; 86'd dishes</button>
+        <button type="button" class="prompt-chip" data-prompt="Which dishes have the highest recipe profit margin?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.pie}" alt="" /> Recipe profit margins</button>
+        <button type="button" class="prompt-chip" data-prompt="Weather upsell idea for Ahmedabad right now" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.weather}" alt="" /> Live weather upsell</button>
+        <button type="button" class="prompt-chip" data-prompt="How is the kitchen queue doing?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.delivery}" alt="" /> Kitchen &amp; delivery pulse</button>
       </div>
     </div>
   `;
@@ -1462,13 +1692,15 @@ function generateLocalAIResponse(q) {
   const s = q.toLowerCase();
   const paid = state.bills.reduce((sum, b) => sum + b.total, 0);
   const tax = state.bills.reduce((sum, b) => sum + (b.tax || 0), 0);
-  const running = state.tables.reduce((sum, t) => sum + getTableTotal(t.id), 0);
+  const cgst = +(tax / 2).toFixed(2);
+  const sgst = +(tax - cgst).toFixed(2);
+  const running = getOpenRevenue();
   const low = getLowStockItems();
   const oos = state.menu.filter(m => !getDishAvailability(m).available).map(m => m.name);
   const khataDue = state.khata.reduce((sum, k) => sum + k.balance, 0);
   if (s.includes("weather") || s.includes("temp") || s.includes("rain")) return `Ahmedabad (${weatherInfo.temp}°C · ${weatherInfo.label}):\n• ${weatherInfo.tip}\n• Source: ${weatherInfo.source}`;
   if (s.includes("khata") || s.includes("credit")) return `Khata Receivable: ${formatINR(khataDue)}\n` + state.khata.map(k => `• ${k.name}: ${formatINR(k.balance)}`).join("\n");
-  if (s.includes("revenue") || s.includes("gst") || s.includes("sales")) return `Today's Revenue:\n• Billed (${state.bills.length}): ${formatINR(paid)} (GST ${formatINR(tax)})\n• Running tables: ${formatINR(running)}\n• Total Projected: ${formatINR(paid + running)}`;
+  if (s.includes("revenue") || s.includes("gst") || s.includes("sales")) return `Today's Revenue & GST Summary:\n• Billed (${state.bills.length} bills): ${formatINR(paid)}\n• GST Collected (5%): ${formatINR(tax)} (CGST ${formatINR(cgst)} + SGST ${formatINR(sgst)})\n• Running orders: ${formatINR(running)}\n• Total Projected: ${formatINR(paid + running)}`;
   if (s.includes("stock") || s.includes("low") || s.includes("86")) return `Low Stock (${low.length}): ${low.map(i => `${i.name} (${i.qty}${i.unit})`).join(", ") || "None"}\n86'd / Blocked Dishes (${oos.length}): ${oos.join(", ") || "All available!"}`;
   if (s.includes("margin") || s.includes("profit")) return "Top Recipe Margins:\n" + [...state.menu].map(m => ({ name: m.name, p: Math.round(((m.price - getRecipeCost(m)) / m.price) * 100) })).sort((a, b) => b.p - a.p).slice(0, 4).map(x => `• ${x.name}: ${x.p}%`).join("\n");
   return `Live Pulse:\n• Revenue: ${formatINR(paid + running)}\n• Active Tables: ${state.tables.filter(t => t.status !== "free").length}/${state.tables.length}\n• Low Stock: ${low.length} | 86'd: ${oos.length} | Khata: ${formatINR(khataDue)}`;
@@ -1486,6 +1718,8 @@ function handleAIChat(e) {
 async function askQuickAI(text) {
   aiMessages.push({ role: "user", text });
   aiBusy = true; render();
+  const busyBox = document.getElementById("chatMessages");
+  if (busyBox) busyBox.scrollTop = busyBox.scrollHeight;
   let reply = null, badge = "";
   if (settings.geminiKey) {
     try { reply = await askGeminiWithContext(text); badge = `[${settings.geminiModel}]\n`; }
@@ -1672,14 +1906,32 @@ function handleRouteFromHash() {
     const id = new URLSearchParams(raw.split("?")[1]).get("table")?.toUpperCase() || "T1";
     if (guestModeTable !== id) guestCart = [];
     guestModeTable = id;
+    hideLoginGate();
     renderGuestMode(); return;
   }
   guestModeTable = null;
   const VALID_VIEWS = ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai", "ecosystem"];
-  if (VALID_VIEWS.includes(raw)) switchView(raw);
-  else render();
+  const authRole = getAuthRole();
+  if (authRole) {
+    currentRole = authRole;
+    document.querySelectorAll(".role-pill").forEach(b => {
+      const active = b.dataset.role === currentRole;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    hideLoginGate();
+    const target = VALID_VIEWS.includes(raw) && ROLE_CONFIG[currentRole].views.includes(raw)
+      ? raw
+      : (ROLE_CONFIG[currentRole].views.includes(currentView) ? currentView : ROLE_CONFIG[currentRole].landing);
+    switchView(target);
+  } else {
+    if (VALID_VIEWS.includes(raw)) switchView(raw);
+    else render();
+    showLoginGate("owner");
+  }
 }
 
+applyTheme(currentTheme);
 window.addEventListener("hashchange", handleRouteFromHash);
 handleRouteFromHash();
 loadLiveWeather();

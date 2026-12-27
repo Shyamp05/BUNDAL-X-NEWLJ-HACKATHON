@@ -193,7 +193,8 @@ function applySpokenPhraseToCart(transcript) {
     });
 
     if (added.length) {
-      addedMsg = `Added to ${selectedTableId}: ${added.join(", ")}`;
+      const target = orderType === "Dine-In" ? selectedTableId : orderType;
+      addedMsg = `Added to ${target}: ${added.join(", ")}`;
       setVoiceLiveText(addedMsg);
       showToast(`${addedMsg} (say more or tap Send KOT)`);
     } else if (blocked.length) {

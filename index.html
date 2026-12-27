@@ -12,10 +12,85 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./bundals.com-assets/images/image-24.png" />
   <link rel="apple-touch-icon" href="./bundals.com-assets/images/image-26.png" />
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("restaurant_bundal_theme_v1");
+        if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <!-- Guest Self-Order QR Mode Root (shown only on #guest?table=T4) -->
   <div id="guestRoot" class="guest-shell hidden"></div>
+
+  <!-- Staff Role Login Gate (password: 1234 for all roles; bypassed on #guest QR routes) -->
+  <div id="loginOverlay" class="login-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <button type="button" class="icon-circle-btn login-theme-btn" id="loginThemeBtn" onclick="toggleTheme()" aria-label="Toggle dark mode" aria-pressed="false" title="Switch to Dark Mode">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <div class="login-card" id="loginCard">
+      <div class="login-brand-panel">
+        <div class="login-brand-head">
+          <img class="login-logo" src="./bundals.com-assets/images/image-1.png" alt="Bundals" />
+          <div>
+            <div class="login-brand-name">Restaurant Bundal</div>
+            <div class="login-brand-sub">All-in-one Restaurant OS</div>
+          </div>
+        </div>
+        <img class="login-mascot" src="./bundals.com-assets/images/image-17.webp" alt="Chef Bundal" />
+        <h2 class="login-pitch-title">One box. Every kitchen &amp; floor role.</h2>
+        <p class="login-pitch-sub">Select your staff role and sign in to access live tables, KOTs, kitchen screen, billing, Khata, and Bundal AI.</p>
+        <div class="login-pills-row">
+          <span>Offline-first</span>
+          <span>Live KDS Sync</span>
+          <span>Role Access</span>
+        </div>
+      </div>
+
+      <form class="login-form-panel" id="loginForm" onsubmit="handleLoginSubmit(event)" autocomplete="off">
+        <div class="login-form-head">
+          <h1 class="login-title" id="loginTitle">Staff Login</h1>
+          <p class="login-sub">Choose your role to enter the workspace</p>
+        </div>
+
+        <div class="login-field-label">Select Role</div>
+        <div class="login-roles" role="radiogroup" aria-label="Select staff role">
+          <button type="button" class="login-role-card active" data-login-role="owner" role="radio" aria-checked="true" onclick="selectLoginRole('owner')">
+            <img src="./bundals.com-assets/images/image-147.svg" alt="" />
+            <div><strong>Owner</strong><span>Full OS · 11 apps</span></div>
+          </button>
+          <button type="button" class="login-role-card" data-login-role="captain" role="radio" aria-checked="false" onclick="selectLoginRole('captain')">
+            <img src="./bundals.com-assets/images/image-180.svg" alt="" />
+            <div><strong>Captain</strong><span>Tables · KOT · KDS</span></div>
+          </button>
+          <button type="button" class="login-role-card" data-login-role="chef" role="radio" aria-checked="false" onclick="selectLoginRole('chef')">
+            <img src="./bundals.com-assets/images/image-141.svg" alt="" />
+            <div><strong>Chef</strong><span>KDS · Stock · Menu</span></div>
+          </button>
+          <button type="button" class="login-role-card" data-login-role="cashier" role="radio" aria-checked="false" onclick="selectLoginRole('cashier')">
+            <img src="./bundals.com-assets/images/image-47.svg" alt="" />
+            <div><strong>Cashier</strong><span>Billing · Khata</span></div>
+          </button>
+        </div>
+
+        <div class="field" style="margin-top:14px;">
+          <label for="loginPassword">Password for <span id="loginSelectedRoleLabel">Owner</span></label>
+          <div class="login-pw-wrap">
+            <input class="input" id="loginPassword" type="password" inputmode="numeric" placeholder="Enter role password" autocomplete="current-password" required />
+            <button type="button" class="login-pw-toggle" id="loginPwToggleBtn" onclick="toggleLoginPassword()" aria-label="Show password">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="login-error" id="loginError" role="alert"></div>
+        </div>
+
+        <button type="submit" class="btn btn-accent login-submit-btn" id="loginSubmitBtn">Login as Owner →</button>
+        <button type="button" class="btn btn-ghost btn-sm login-cancel-btn hidden" id="loginCancelBtn" onclick="hideLoginGate()">← Cancel &amp; stay signed in</button>
+      </form>
+    </div>
+  </div>
 
   <!-- Main Staff OS Shell -->
   <div class="app-shell" id="staffShell">
@@ -33,12 +108,15 @@
 
       <!-- Real Role-Based Access Switcher -->
       <div class="role-box" role="group" aria-label="Active staff role">
-        <div class="nav-label" style="padding:0 0 5px;">Active Role</div>
+        <div class="role-box-head">
+          <div class="nav-label" style="padding:0;">Active Role</div>
+          <button type="button" class="role-logout-btn" onclick="logoutStaff()" title="Sign out / lock workspace">Sign out</button>
+        </div>
         <div class="role-pills" id="rolePills">
-          <button type="button" class="role-pill active" data-role="owner" aria-pressed="true" onclick="setRole('owner')">Owner</button>
-          <button type="button" class="role-pill" data-role="captain" aria-pressed="false" onclick="setRole('captain')">Captain</button>
-          <button type="button" class="role-pill" data-role="chef" aria-pressed="false" onclick="setRole('chef')">Chef</button>
-          <button type="button" class="role-pill" data-role="cashier" aria-pressed="false" onclick="setRole('cashier')">Cashier</button>
+          <button type="button" class="role-pill active" data-role="owner" aria-pressed="true" onclick="requestRoleSwitch('owner')">Owner</button>
+          <button type="button" class="role-pill" data-role="captain" aria-pressed="false" onclick="requestRoleSwitch('captain')">Captain</button>
+          <button type="button" class="role-pill" data-role="chef" aria-pressed="false" onclick="requestRoleSwitch('chef')">Chef</button>
+          <button type="button" class="role-pill" data-role="cashier" aria-pressed="false" onclick="requestRoleSwitch('cashier')">Cashier</button>
         </div>
       </div>
 
@@ -73,9 +151,10 @@
             <div class="sidebar-footer-sub" id="syncStatusSub">Offline-first · Ready</div>
           </div>
         </div>
-        <div style="display:flex; gap:6px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:6px 8px; font-size:11.5px;" onclick="openSecondScreen('kitchen')">2nd KDS</button>
           <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:6px 8px; font-size:11.5px;" onclick="confirmResetDemo()">Reset</button>
+          <button type="button" class="btn btn-ghost btn-sm show-sm-only" style="flex:1 1 100%; padding:6px 8px; font-size:11.5px;" onclick="closeMobileMenu(); openModal('settingsModal');">Settings &amp; AI Key</button>
         </div>
       </div>
     </aside>
@@ -103,8 +182,11 @@
           <button type="button" class="icon-circle-btn" id="soundToggleBtn" onclick="toggleSound()" aria-label="Toggle kitchen chimes and voice" aria-pressed="true" title="Kitchen Chime &amp; Voice Callouts">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 8h3l4-4v12l-4-4H3V8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 7.5a3.5 3.5 0 010 5M15.8 5.2a6.8 6.8 0 010 9.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
+          <button type="button" class="icon-circle-btn" id="themeToggleBtn" onclick="toggleTheme()" aria-label="Toggle dark mode" aria-pressed="false" title="Switch to Dark Mode">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
           <button type="button" class="icon-circle-btn hide-sm" onclick="openModal('settingsModal')" aria-label="Open restaurant and Google AI Studio settings" title="Settings, UPI ID &amp; Google AI Studio Key">
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
           <span class="live-pill hide-sm"><span class="live-dot"></span> Live Sync</span>
           <button type="button" class="btn btn-accent btn-sm" onclick="switchView('orders')">+ Order</button>

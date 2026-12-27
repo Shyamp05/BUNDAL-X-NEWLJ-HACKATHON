@@ -66,7 +66,7 @@ async function testGeminiConnection() {
 
 async function askGeminiWithContext(question) {
   const paid = state.bills.reduce((s, b) => s + b.total, 0);
-  const running = state.tables.reduce((s, t) => s + getTableTotal(t.id), 0);
+  const running = getOpenRevenue();
   const ctx = {
     restaurant: state.restaurant.name,
     weather: `${weatherInfo.temp}C ${weatherInfo.label}`,
@@ -75,6 +75,7 @@ async function askGeminiWithContext(question) {
     billsCount: state.bills.length,
     cancelledKots: state.cancelledCount || 0,
     openTables: state.tables.filter(t => t.status !== "free").map(t => `${t.id}:${t.status}`),
+    openTakeawayDelivery: getOpenOrderRefs().filter(r => r.orderType !== "Dine-In").map(r => `${r.id}:${r.orderType}:${r.total}`),
     lowStock: getLowStockItems().map(s => `${s.name} (${s.qty}${s.unit} left, min ${s.minQty})`),
     outOfStockDishes: state.menu.filter(m => !getDishAvailability(m).available).map(m => m.name),
     khataPending: state.khata.reduce((s, k) => s + k.balance, 0),

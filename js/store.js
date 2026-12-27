@@ -176,10 +176,60 @@ function restoreRecipeForItems(items) {
   });
 }
 
+function isDiningTableId(id) {
+  return state.tables.some(t => t.id === id);
+}
+
 function getTableTotal(tableId) {
   return state.kots
     .filter(k => k.tableId === tableId && k.status !== "billed" && k.status !== "cancelled")
     .reduce((sum, k) => sum + k.items.reduce((s, i) => s + i.qty * i.price, 0), 0);
+}
+
+function getOrderMetaSummary(doc) {
+  if (!doc) return "";
+  if (doc.orderType === "Takeaway") {
+    return [doc.customerName, doc.phone, doc.pickupTime].filter(Boolean).join(" · ");
+  }
+  if (doc.orderType === "Delivery") {
+    const channel = doc.deliveryChannel && doc.orderRef
+      ? `${doc.deliveryChannel} #${String(doc.orderRef).replace(/^#/, "")}`
+      : (doc.deliveryChannel || (doc.orderRef ? `#${String(doc.orderRef).replace(/^#/, "")}` : ""));
+    return [channel, doc.customerName, doc.phone, doc.address].filter(Boolean).join(" · ");
+  }
+  return "";
+}
+
+function getOpenOrderRefs() {
+  const refs = [];
+  const seen = new Set();
+  state.tables.forEach(t => {
+    const total = getTableTotal(t.id);
+    if (total > 0) {
+      seen.add(t.id);
+      refs.push({ id: t.id, orderType: "Dine-In", total, label: `${t.name} (${formatINR(total)})`, sub: t.zone });
+    }
+  });
+  state.kots.forEach(k => {
+    if (k.status === "billed" || k.status === "cancelled" || seen.has(k.tableId)) return;
+    const total = getTableTotal(k.tableId);
+    if (total > 0) {
+      seen.add(k.tableId);
+      const who = [k.orderType === "Delivery" ? k.deliveryChannel : "", k.customerName || k.orderRef || ""].filter(Boolean).join(" ");
+      refs.push({
+        id: k.tableId,
+        orderType: k.orderType || "Takeaway",
+        total,
+        label: `${k.tableId} · ${k.orderType}${who ? ` · ${who}` : ""} (${formatINR(total)})`,
+        sub: getOrderMetaSummary(k)
+      });
+    }
+  });
+  return refs;
+}
+
+function getOpenRevenue() {
+  return getOpenOrderRefs().reduce((s, r) => s + r.total, 0);
 }
 
 function getLowStockItems() {

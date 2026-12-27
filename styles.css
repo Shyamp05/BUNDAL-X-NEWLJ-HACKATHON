@@ -2478,3 +2478,628 @@ img {
   .card-header, .bar-meta { flex-wrap: wrap; }
   .two-col { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* =====================================================================
+   Role Login Gate, Takeaway/Delivery Meta, Alert Helpers & Dark Mode
+   ===================================================================== */
+.show-sm-only {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .show-sm-only { display: inline-flex; }
+}
+
+.role-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 6px;
+}
+
+.role-logout-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background 150ms var(--ease);
+}
+
+.role-logout-btn:hover {
+  background: var(--accent-soft);
+}
+
+/* Takeaway & Delivery KOT Metadata Box */
+.kot-meta-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kot-token-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kot-meta-heading {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.kot-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.kot-meta-box .input,
+.kot-meta-box .select {
+  height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.kot-sub-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute);
+  line-height: 1.35;
+}
+
+.kot-card.overdue {
+  border-color: #fca5a5;
+}
+
+.low-stock-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--red-soft);
+}
+
+.low-stock-title {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--red);
+}
+
+.low-stock-sub {
+  font-size: 12px;
+  color: #7f1d1d;
+}
+
+.po-alert-card {
+  border-color: #f6c6c6;
+  background: #fffafa;
+}
+
+/* Staff Role Login Overlay */
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background:
+    radial-gradient(circle at 14% 18%, rgba(228, 87, 15, .14), transparent 42%),
+    radial-gradient(circle at 86% 82%, rgba(26, 86, 219, .12), transparent 45%),
+    var(--ground);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.login-theme-btn {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 210;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 840px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: var(--shadow-lg);
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.1fr);
+  overflow: hidden;
+  animation: viewIn 260ms var(--ease);
+}
+
+.login-card.shake {
+  animation: loginShake 320ms ease-in-out;
+}
+
+@keyframes loginShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+.login-brand-panel {
+  background: linear-gradient(155deg, #15171A 0%, #262A32 62%, #3A251B 100%);
+  color: #FFFFFF;
+  padding: 32px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.login-brand-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.login-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #FFFFFF;
+  padding: 4px;
+  object-fit: contain;
+}
+
+.login-brand-name {
+  font-family: var(--logo);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.login-brand-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, .72);
+  font-weight: 600;
+}
+
+.login-mascot {
+  width: 116px;
+  height: 116px;
+  object-fit: contain;
+  margin: 6px 0;
+  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, .42));
+  animation: floatGentle 4.4s ease-in-out infinite;
+}
+
+.login-pitch-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.login-pitch-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, .78);
+  line-height: 1.5;
+}
+
+.login-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.login-pills-row span {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+
+.login-form-panel {
+  padding: 32px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.login-form-head {
+  margin-bottom: 18px;
+}
+
+.login-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.login-sub {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+
+.login-field-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--mute);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.login-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.login-role-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 15px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  transition: border-color 160ms var(--ease), background 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.login-role-card:hover {
+  border-color: #c5ccd9;
+  transform: translateY(-1px);
+}
+
+.login-role-card.active {
+  background: var(--white);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(228, 87, 15, .14), var(--shadow-sm);
+}
+
+.login-role-card img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, .94);
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.login-role-card strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.login-role-card span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mute);
+  margin-top: 2px;
+}
+
+.login-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-pw-wrap .input {
+  padding-right: 42px;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+
+.login-pw-wrap .input::placeholder {
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.login-pw-toggle {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+}
+
+.login-pw-toggle:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.login-error {
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--red);
+  margin-top: 2px;
+}
+
+.login-submit-btn {
+  width: 100%;
+  padding: 12px 20px;
+  font-size: 14.5px;
+  margin-top: 6px;
+}
+
+.login-cancel-btn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+@media (max-width: 720px) {
+  .login-overlay { padding: 14px; align-items: start; }
+  .login-theme-btn { top: 12px; right: 14px; }
+  .login-card { grid-template-columns: 1fr; border-radius: 22px; margin-top: 44px; }
+  .login-brand-panel { padding: 20px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .login-mascot { width: 58px; height: 58px; margin: 0 0 0 auto; }
+  .login-pitch-title, .login-pitch-sub, .login-pills-row { display: none; }
+  .login-form-panel { padding: 22px 18px; }
+  .kot-meta-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 400px) {
+  .login-roles { grid-template-columns: 1fr; }
+}
+
+/* =====================================================================
+   Full Dark Mode Theme ([data-theme="dark"])
+   ===================================================================== */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #F1F5F9;
+  --mute: #94A3B8;
+  --line: #283141;
+  --ground: #0D1117;
+  --white: #161B24;
+  --surface: #1F2633;
+  --accent: #F97316;
+  --accent-soft: rgba(249, 115, 22, .18);
+  --teal-soft: rgba(20, 184, 166, .16);
+  --blue: #60A5FA;
+  --blue-soft: rgba(96, 165, 250, .16);
+  --green: #34D399;
+  --green-soft: rgba(52, 211, 153, .16);
+  --amber: #FBBF24;
+  --amber-soft: rgba(251, 191, 36, .16);
+  --purple: #A78BFA;
+  --purple-soft: rgba(167, 139, 250, .16);
+  --red: #F87171;
+  --red-soft: rgba(248, 113, 113, .16);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, .35), 0 8px 20px -10px rgba(0, 0, 0, .55);
+  --shadow-md: 0 14px 32px -12px rgba(0, 0, 0, .65), 0 1px 3px rgba(0, 0, 0, .35);
+  --shadow-lg: 0 28px 60px -20px rgba(0, 0, 0, .82);
+}
+
+[data-theme="dark"] .sidebar {
+  scrollbar-color: #334155 transparent;
+}
+
+[data-theme="dark"] .sidebar::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+[data-theme="dark"] .topbar {
+  background: rgba(13, 17, 23, 0.86);
+}
+
+[data-theme="dark"] .brand-mark-wrap {
+  background: linear-gradient(145deg, #F1F5F9 0%, #E2E8F0 100%);
+  border-color: #334155;
+}
+
+[data-theme="dark"] .nav-label {
+  color: #64748B;
+}
+
+[data-theme="dark"] .nav-item.active .nav-badge {
+  background: rgba(15, 23, 42, .16);
+  color: #0F172A;
+}
+
+[data-theme="dark"] .sidebar-footer {
+  background: linear-gradient(155deg, rgba(249, 115, 22, .18) 0%, #161B24 100%);
+  border-color: rgba(249, 115, 22, .28);
+}
+
+[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+  background: #E2E8F0;
+}
+
+[data-theme="dark"] .btn-accent {
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .btn-accent:hover:not(:disabled) {
+  background: #EA580C;
+}
+
+[data-theme="dark"] .btn-ghost:hover:not(:disabled) {
+  border-color: #3B4659;
+}
+
+[data-theme="dark"] .btn-danger:hover {
+  background: rgba(248, 113, 113, .26);
+}
+
+[data-theme="dark"] .hero-stage {
+  background: linear-gradient(125deg, #161B24 0%, #1C2029 58%, #2B1F19 100%);
+  border-color: var(--line);
+}
+
+[data-theme="dark"] .hero-eyebrow {
+  background: rgba(255, 255, 255, .05);
+  border-color: rgba(249, 115, 22, .35);
+}
+
+[data-theme="dark"] .proof-chip,
+[data-theme="dark"] .hero-float-badge,
+[data-theme="dark"] .mini-stat {
+  background: rgba(13, 17, 23, .72);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+[data-theme="dark"] .module-banner.warm { background: linear-gradient(110deg, #161B24 0%, #261C17 100%); border-color: #462D20; }
+[data-theme="dark"] .module-banner.mint { background: linear-gradient(110deg, #161B24 0%, #132520 100%); border-color: #1E4438; }
+[data-theme="dark"] .module-banner.sky  { background: linear-gradient(110deg, #161B24 0%, #152136 100%); border-color: #243A5E; }
+[data-theme="dark"] .module-banner.rose { background: linear-gradient(110deg, #161B24 0%, #281A24 100%); border-color: #4A283D; }
+
+[data-theme="dark"] .weather-strip {
+  background: linear-gradient(105deg, #161B24 0%, #152238 100%);
+  border-color: #253B5E;
+}
+
+[data-theme="dark"] .suite-tile:hover {
+  border-color: #3B4659;
+}
+
+[data-theme="dark"] .role-pill:hover {
+  background: rgba(255, 255, 255, .06);
+}
+
+[data-theme="dark"] .table-card.status-occupied { border-color: #7C3A1C; background: #231814; }
+[data-theme="dark"] .table-card.status-billing  { border-color: #2B4C86; background: #141C2B; }
+[data-theme="dark"] .table-card.status-reserved { border-color: #705519; background: #221D11; }
+
+[data-theme="dark"] .seat-pip {
+  background: #2C3545;
+}
+
+[data-theme="dark"] .menu-item-card.out-of-stock {
+  background: #13171F;
+}
+
+[data-theme="dark"] .kot-items li {
+  border-bottom-color: #283141;
+}
+
+[data-theme="dark"] .kot-card.overdue {
+  border-color: #991B1B;
+}
+
+[data-theme="dark"] .input,
+[data-theme="dark"] .select {
+  border-color: #334155;
+  background: #0F141C;
+  color: var(--ink);
+}
+
+[data-theme="dark"] .input:focus,
+[data-theme="dark"] .select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, .22);
+}
+
+[data-theme="dark"] .receipt-box {
+  border-color: #384457;
+}
+
+[data-theme="dark"] .scan-invoice-preview {
+  background: #121720;
+  border-color: #384457;
+}
+
+[data-theme="dark"] .check-item {
+  color: #6EE7B7;
+}
+
+[data-theme="dark"] .low-stock-sub {
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .po-alert-card {
+  border-color: #7F1D1D;
+  background: #231417;
+}
+
+[data-theme="dark"] .split-calc-row {
+  border-color: rgba(96, 165, 250, .3);
+}
+
+/* Keep QR codes strictly on crisp white quiet-zones so phone cameras scan reliably */
+[data-theme="dark"] .qr-frame {
+  background: #FFFFFF;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .qr-frame span {
+  color: #334155 !important;
+}
+
+[data-theme="dark"] .toast-action {
+  background: rgba(15, 23, 42, .14);
+  color: var(--white);
+}
+
+[data-theme="dark"] .toast-action:hover {
+  background: rgba(15, 23, 42, .26);
+}
+
+[data-theme="dark"] .pill-tab:hover,
+[data-theme="dark"] .cmd-trigger:hover {
+  border-color: #475569;
+}
+
+[data-theme="dark"] .cmd-ex:hover,
+[data-theme="dark"] .prompt-chip:hover {
+  background: rgba(249, 115, 22, .16);
+  border-color: rgba(249, 115, 22, .4);
+}
+
+[data-theme="dark"] .showcase-media {
+  background: #11161F;
+}
+
+[data-theme="dark"] .login-brand-panel {
+  background: linear-gradient(155deg, #090C12 0%, #161C27 62%, #2B1A12 100%);
+  border-right: 1px solid var(--line);
+}
+
+[data-theme="dark"] .login-role-card:hover {
+  border-color: #475569;
+}
+
+[data-theme="dark"] .login-role-card.active {
+  background: #1E2533;
+  border-color: var(--accent);
+}
+
+[data-theme="dark"] .msg-avatar {
+  background: rgba(52, 211, 153, .16);
+  border-color: rgba(52, 211, 153, .3);
+}
+
+[data-theme="dark"] .sidebar-backdrop,
+[data-theme="dark"] .modal-backdrop {
+  background: rgba(0, 0, 0, .66);
+}

@@ -238,8 +238,9 @@ function parseCommandIntent(raw) {
       if (["less spicy", "kam teekha", "teekha", "extra spicy"].includes(k)) return;
       if (s.includes(k) && !notes.includes(lbl)) notes.push(lbl);
     });
-    const tid = tableMatch ? tableMatch[1].toUpperCase() : selectedTableId;
     const type = s.includes("delivery") ? "Delivery" : (s.includes("takeaway") || s.includes("parcel")) ? "Takeaway" : "Dine-In";
+    const tid = type === "Dine-In" ? (tableMatch ? tableMatch[1].toUpperCase() : selectedTableId) : null;
+    const targetLabel = type === "Dine-In" ? tid : (type === "Takeaway" ? "Takeaway Counter" : "Delivery Queue");
     const blocked = items.filter(it => {
       const m = state.menu.find(x => x.id === it.menuId);
       return m && !getDishAvailability(m, it.qty - 1).available;
@@ -251,7 +252,7 @@ function parseCommandIntent(raw) {
       items,
       note: notes.join(", "),
       blocked: blocked.map(b => b.name),
-      label: `${type} KOT → ${tid}: ${items.map(i => `${i.qty}× ${i.name}`).join(", ")}${notes.length ? " (" + notes.join(", ") + ")" : ""}`
+      label: `${type} KOT → ${targetLabel}: ${items.map(i => `${i.qty}× ${i.name}`).join(", ")}${notes.length ? " (" + notes.join(", ") + ")" : ""}`
     };
   }
 
@@ -323,7 +324,7 @@ function executeParsedIntent(intent) {
     }
     const kot = createKOTRecord(intent.tableId, intent.orderType, intent.items, intent.note);
     if (!kot) return { ok: false, msg: "Check the table and combined stock needed for this order." };
-    return { ok: true, msg: `${kot.id} sent for ${intent.tableId}: ${intent.items.map(i => `${i.qty}× ${i.name}`).join(", ")}`, closeModal: true };
+    return { ok: true, msg: `${kot.id} sent for ${kot.tableId}: ${intent.items.map(i => `${i.qty}× ${i.name}`).join(", ")}`, closeModal: true };
   }
   return { ok: false, msg: "Unknown command." };
 }
@@ -359,8 +360,9 @@ async function runOneLineCommand(text) {
           return m ? { menuId: m.id, name: m.name, price: m.price, qty: Math.max(1, Number(it.qty) || 1) } : null;
         }).filter(Boolean);
         if (items.length) {
-          const tid = state.tables.some(t => t.id === g.tableId) ? g.tableId : selectedTableId;
-          const res = executeParsedIntent({ kind: "kot", tableId: tid, orderType: g.orderType || "Dine-In", items, note: g.note || "", blocked: [] });
+          const gType = g.orderType || "Dine-In";
+          const tid = gType === "Dine-In" ? (state.tables.some(t => t.id === g.tableId) ? g.tableId : selectedTableId) : null;
+          const res = executeParsedIntent({ kind: "kot", tableId: tid, orderType: gType, items, note: g.note || "", blocked: [] });
           fb.textContent = `[Gemini] ${res.msg}`;
           showToast(res.msg);
           render();
