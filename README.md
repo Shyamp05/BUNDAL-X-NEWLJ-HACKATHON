@@ -1,5 +1,7 @@
 # Restaurant Bundal OS
 
+[![CI](https://github.com/Shyamp05/BUNDAL-X-NEWLJ-HACKATHON/actions/workflows/ci.yml/badge.svg)](https://github.com/Shyamp05/BUNDAL-X-NEWLJ-HACKATHON/actions/workflows/ci.yml)
+
 All-in-one restaurant management MVP built for the **Bundals × New LJ Hackathon** — aligned with Bundals' real product DNA (*"One box"*, *"Say it once. It gets done."*, Bill Bundals 10-check verification, Khata ledger, and Task/Payroll workflows).
 
 Runs **offline-first at ₹0 cost**, with optional **Google AI Studio (Gemini API)** integration for live AI chat, real multimodal supplier bill photo OCR, and natural-language `Ctrl+K` command parsing.
@@ -20,20 +22,21 @@ Why plain ordered `<script>` tags instead of ES `import` modules? So the project
 | File | Responsibility |
 | --- | --- |
 | `index.html` | App shell, role-filtered sidebar, modals, PWA link, ARIA dialog roles |
-| `styles.css` | Bundals design tokens, local `@font-face` WOFF2 fonts, fixed sidebar, print receipt & responsive `1440px` / `390px` layouts |
+| `styles.css` | Bundals design tokens, local `@font-face` WOFF2 fonts, fixed sidebar, dark mode, print receipt & responsive `1440px` / `390px` layouts |
 | `data.js` | Official `bundals.com-assets` registry, seed company (*Spice Route Kitchen*), monotonic counters, multi-ingredient recipes & demo invoices |
 | `qr.js` | Zero-dependency ISO/IEC 18004 Reed-Solomon QR SVG encoder (real scannable UPI QR & Table QR menus) |
 | `js/store.js` | `localStorage` persistence (`v4` + legacy migration), monotonic KOT/Invoice IDs, recipe deduction/restore, 86'd availability guard, `BroadcastChannel` sync & RBAC config |
-| `js/media.js` | Web Audio kitchen chimes, Web Speech voice capture/callouts, toast with Undo action, custom in-app Confirm Modal, fullscreen helper |
+| `js/media.js` | Web Audio kitchen chimes, continuous Web Speech voice capture/callouts, toast with Undo action, custom in-app Confirm Modal, fullscreen helper |
 | `js/gemini.js` | Google AI Studio client (`Test Key`, Copilot, **Multimodal Bill Photo OCR**, AI `Ctrl+K` fallback) + free Open-Meteo weather & TheMealDB auto-fill |
-| `js/commands.js` | *"Say it once"* Hinglish + English parser (`do`/`teen`/`char`, `chaas`, `roti`, `jain`, `kam teekha`, `parcel`) with live preview chips |
-| `app.js` | All 11 staff views + `#guest?table=T4` mobile self-order mode |
+| `js/commands.js` | *"Say it once"* Hinglish + English STT parser with longest-first span consumption and live preview chips |
+| `app.js` | All 11 staff views, role login, dark mode + `#guest?table=T4` mobile self-order mode |
 | `manifest.json` | Installable PWA manifest using Bundals icons |
+| `scripts/verify.mjs` | Zero-dependency local & CI verification suite |
 
 ---
 
 ## Zero-Cost API & Tech Matrix
-- **Google AI Studio (`gemini-2.5-flash` / `2.0-flash` / `2.5-flash-lite`)** — Optional BYO key stored only in browser `localStorage` (never hardcoded). Powers Bundal AI, real supplier **Bill Photo OCR**, and fallback `Ctrl+K` parsing.
+- **Google AI Studio (`gemini-3.5-flash-lite` / `gemini-3.5-flash` / `gemini-2.5-flash`)** — Optional BYO key stored only in browser `localStorage` (never hardcoded). Powers Bundal AI, real supplier **Bill Photo OCR**, and fallback `Ctrl+K` parsing.
 - **Open-Meteo Weather API** — Free, no key. Pulls live Ahmedabad weather for upsell tips (with offline fallback).
 - **TheMealDB API** — Free, no key. Dish photo/category auto-fill in Menu modal.
 - **Browser-Native APIs** — `BroadcastChannel`, `Web Speech API`, `Web Audio API`, `localStorage`, `FileReader`, `Fullscreen API`.
@@ -41,11 +44,17 @@ Why plain ordered `<script>` tags instead of ES `import` modules? So the project
 
 ---
 
-## Honest Engineering Trade-Offs (For Code Review)
-- **`BroadcastChannel`** syncs live across **tabs/windows on the same browser/device**. For multi-phone/tablet production sync, swap the 15-line `syncChannel` adapter in `js/store.js` to Firebase Realtime DB or Supabase Realtime.
-- **Table QR over `file://`** cannot be opened by an external phone camera. Deploy this folder free on **GitHub Pages / Netlify Drop / Cloudflare Pages** (₹0) to make table QR menus genuinely scannable by diners.
-- **`localStorage`** is ideal for an offline-first ₹0 hackathon MVP; a multi-branch production launch would move state behind a Postgres REST API with server-side auth & RBAC.
-- **API keys are never committed or hardcoded** — entered at runtime in Settings and saved only in the user's browser.
+## Version Control & CI
+This repository is configured with proper Git & GitHub hygiene:
+- **Verification command:** `node scripts/verify.mjs` (runs syntax checks, JSON validation, asset integrity, secret scan, and unit checks).
+- **GitHub Actions CI:** Automatically runs `scripts/verify.mjs` on every push and pull request to `main` (`.github/workflows/ci.yml`).
+- **Line endings & ignores:** Managed via `.gitattributes` (LF for source/docs/SVG, binary protection for media/fonts) and `.gitignore`.
+- **Workflow & releases:** See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
-## BUNDAL-X-NEWLJ-HACKATHON 
+
+## Honest Engineering Trade-Offs (For Code Review)
+- **`BroadcastChannel`** syncs live across **tabs/windows on the same browser/device**. For multi-phone/tablet production sync, swap the 15-line `syncChannel` adapter in `js/store.js` to Firebase Realtime DB or Supabase Realtime.
+- **Table QR over `file://`** cannot be opened by an external phone camera. Deploy this folder free on **Vercel / GitHub Pages / Netlify Drop** (₹0) to make table QR menus genuinely scannable by diners.
+- **`localStorage`** is ideal for an offline-first ₹0 hackathon MVP; a multi-branch production launch would move state behind a Postgres REST API with server-side auth & RBAC.
+- **API keys are never committed or hardcoded** — entered at runtime in Settings and saved only in the user's browser.

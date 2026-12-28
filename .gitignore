@@ -1,0 +1,37 @@
+# Secrets & environment variables (NEVER commit API keys)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.*
+
+# Dependencies & deployment caches
+node_modules/
+.vercel/
+.netlify/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Local scratch & test artifacts
+qa.cjs
+scratch/
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+*.swp
+*.zip
+
+# Editor & IDE files
+.vscode/
+.idea/
+*.sublime-*
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
