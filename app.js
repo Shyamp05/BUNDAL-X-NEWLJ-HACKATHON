@@ -376,6 +376,7 @@ function closeModal(id) {
   if (id === "menuModal") {
     document.getElementById("menuEditId").value = "";
     document.getElementById("addMenuForm").reset();
+    document.getElementById("inlineStockDrawer")?.classList.add("hidden");
     draftRecipe = [];
   }
 }
@@ -1450,6 +1451,88 @@ function remindKhataWhatsApp(id) {
 // =====================================================================
 // 8. STOCK, REAL GOOGLE AI STUDIO BILL PHOTO OCR & SUPPLIER POs
 // =====================================================================
+function toggleInlineStockDrawer() {
+  const el = document.getElementById("inlineStockDrawer");
+  if (!el) return;
+  el.classList.toggle("hidden");
+  if (!el.classList.contains("hidden")) {
+    document.getElementById("inlineStockName")?.focus();
+  }
+}
+
+function createStockRecord({ name, unit = "kg", qty = 0, minQty = 2, unitCost = 0, supplier = "Local Vendor", phone = "" }) {
+  const cleanName = String(name || "").trim();
+  if (!cleanName) return null;
+  const maxNum = state.stock.reduce((max, s) => {
+    const m = /^S(\d+)$/.exec(s.id);
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  const record = {
+    id: `S${maxNum + 1}`,
+    name: cleanName,
+    unit: unit || "kg",
+    qty: Math.max(0, +(Number(qty) || 0).toFixed(2)),
+    minQty: Math.max(0, +(Number(minQty) || 0).toFixed(2)),
+    unitCost: Math.max(0, +(Number(unitCost) || 0).toFixed(2)),
+    supplier: String(supplier || "").trim() || "Local Vendor",
+    phone: String(phone || "").trim()
+  };
+  state.stock.push(record);
+  return record;
+}
+
+function saveInlineStockItem() {
+  const nameEl = document.getElementById("inlineStockName");
+  const name = nameEl?.value.trim();
+  if (!name) {
+    showToast("Enter an ingredient name first");
+    nameEl?.focus();
+    return;
+  }
+  const unit = document.getElementById("inlineStockUnit")?.value || "kg";
+  const qty = Number(document.getElementById("inlineStockQty")?.value) || 0;
+  const unitCost = Number(document.getElementById("inlineStockCost")?.value) || 0;
+  const supplier = document.getElementById("inlineStockSupplier")?.value.trim() || "Local Vendor";
+  const existing = state.stock.find(s => s.name.toLowerCase() === name.toLowerCase());
+  const rec = existing || createStockRecord({ name, unit, qty, minQty: Math.max(1, +(qty * 0.3).toFixed(1)), unitCost, supplier });
+  if (!existing) {
+    saveState("stock_add");
+    showToast(`Added "${rec.name}" to Stock & recipe list`);
+  } else {
+    showToast(`"${rec.name}" already in Stock — added to recipe`);
+  }
+  draftRecipe.push({ stockId: rec.id, qty: rec.unit === "g" || rec.unit === "ml" ? 100 : (rec.unit === "pcs" ? 1 : 0.1) });
+  if (nameEl) nameEl.value = "";
+  const supEl = document.getElementById("inlineStockSupplier");
+  if (supEl) supEl.value = "";
+  document.getElementById("inlineStockDrawer")?.classList.add("hidden");
+  renderRecipeRows();
+}
+
+function handleAddStock(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const name = String(fd.get("name") || "").trim();
+  if (state.stock.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+    showToast(`"${name}" already exists in Stock!`);
+    return;
+  }
+  const rec = createStockRecord({
+    name,
+    unit: fd.get("unit"),
+    qty: fd.get("qty"),
+    minQty: fd.get("minQty"),
+    unitCost: fd.get("unitCost"),
+    supplier: fd.get("supplier"),
+    phone: fd.get("phone")
+  });
+  saveState("stock_add");
+  e.target.reset();
+  closeModal("addStockModal");
+  showToast(`Added ingredient "${rec.name}" (${rec.qty} ${rec.unit})`);
+  render();
+}
+
 function renderStock() {
   const lowItems = getLowStockItems();
   const suppliers = {};
@@ -1458,9 +1541,10 @@ function renderStock() {
     <div class="module-banner warm">
       <div class="module-banner-left">
         <img class="module-mascot" src="${BUNDALS_ASSETS.plushies.logistics}" alt="Stock Bundal" />
-        <div><h2 class="module-banner-title">Smart Stock, Gemini Vision Bill OCR &amp; POs</h2><p class="module-banner-sub">Upload a real supplier bill photo to extract items via <strong>Google AI Studio</strong>, verify 10 checks, and restock in 1 click.</p></div>
+        <div><h2 class="module-banner-title">Smart Stock, Gemini Vision Bill OCR &amp; POs</h2><p class="module-banner-sub">Add new pantry ingredients, upload a real supplier bill photo for <strong>Google AI Studio</strong> OCR, or send a 1-click WhatsApp PO.</p></div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addStockModal')">+ Add Ingredient</button>
         <button type="button" class="btn btn-accent btn-sm" onclick="openModal('billScanModal')">Scan Supplier Bill</button>
         <div class="mini-stat"><strong style="color:${lowItems.length ? "var(--red)" : "var(--green)"}">${lowItems.length}</strong><span>Low Alerts</span></div>
       </div>
@@ -1618,40 +1702,189 @@ function commitScannedBill() {
 // =====================================================================
 // 9. TEAM & TASKS
 // =====================================================================
+const STAFF_AVATAR_COLORS = ["#E4570F", "#1A56DB", "#0F9F6E", "#6D28D9", "#D97706", "#0891B2", "#BE185D", "#4F46E5"];
+
 function renderTeam() {
+  const doneCount = state.tasks.filter(t => t.status === "done").length;
   return `
     <div class="module-banner warm">
-      <div class="module-banner-left"><img class="module-mascot" src="${BUNDALS_ASSETS.plushies.tasks}" alt="Task Bundal" /><div><h2 class="module-banner-title">Team Shifts &amp; Tasks — Say it once. It gets done.</h2><p class="module-banner-sub">Daily checklists &amp; attendance inspired by Task Bundals &amp; Payroll Bundals.</p></div></div>
+      <div class="module-banner-left"><img class="module-mascot" src="${BUNDALS_ASSETS.plushies.tasks}" alt="Task Bundal" /><div><h2 class="module-banner-title">Team Shifts &amp; Tasks — Say it once. It gets done.</h2><p class="module-banner-sub">Assign tasks to any employee, remove completed items, and add new staff right here.</p></div></div>
       <div class="module-banner-stats">
-        <div class="mini-stat"><strong>${state.tasks.filter(t => t.status === "done").length}/${state.tasks.length}</strong><span>Done</span></div>
+        <div class="mini-stat"><strong>${doneCount}/${state.tasks.length}</strong><span>Done</span></div>
         <div class="mini-stat"><strong>${state.staff.filter(s => s.present).length}/${state.staff.length}</strong><span>Present</span></div>
       </div>
     </div>
     <div class="two-col">
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:10px;">Today's Kitchen &amp; Floor Tasks</h3>
-        <form onsubmit="addQuickTask(event)" style="display:flex; gap:8px; margin-bottom:14px;"><input class="input" name="task" required placeholder="e.g. Kiran prep 20 garlic naans before 7 pm" /><button type="submit" class="btn btn-primary btn-sm">Assign</button></form>
+        <div class="card-header" style="margin-bottom:10px;">
+          <h3 class="card-title">Today's Kitchen &amp; Floor Tasks</h3>
+          ${doneCount > 0 ? `<button type="button" class="btn btn-danger btn-sm" onclick="clearCompletedTasks()">Clear Completed (${doneCount})</button>` : ""}
+        </div>
+        <form onsubmit="addQuickTask(event)" class="task-assign-form">
+          <input class="input" name="task" required placeholder="e.g. Prep 20 garlic naans before 7 pm" />
+          <select class="select" name="staffId" aria-label="Assign task to employee">
+            <option value="auto">Auto-detect name</option>
+            ${state.staff.map(st => `<option value="${escapeHtml(st.id)}">${escapeHtml(st.name)}</option>`).join("")}
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm">Assign</button>
+        </form>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          ${state.tasks.map(t => `<div class="task-row ${t.status === "done" ? "done" : ""}"><div style="display:flex; align-items:center; gap:10px;"><div class="avatar-circle" style="background:${t.status === "late" ? "#DC2626" : t.status === "done" ? "#0F9F6E" : "#1A56DB"}">${t.initials}</div><div><strong style="font-size:13.5px;">${escapeHtml(t.title)}</strong><div style="font-size:11.5px; color:var(--mute);">${escapeHtml(t.assignee)} · Due ${escapeHtml(t.due)}</div></div></div><button type="button" class="btn ${t.status === "done" ? "btn-ghost" : "btn-accent"} btn-sm" onclick="toggleTask('${t.id}')">${t.status === "done" ? "Reopen" : "Done ✓"}</button></div>`).join("")}
+          ${state.tasks.length ? state.tasks.map(t => `
+            <div class="task-row ${t.status === "done" ? "done" : ""}">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                <div class="avatar-circle" style="background:${t.status === "late" ? "#DC2626" : t.status === "done" ? "#0F9F6E" : "#1A56DB"}">${escapeHtml(t.initials)}</div>
+                <div style="min-width:0;">
+                  <strong style="font-size:13.5px;">${escapeHtml(t.title)}</strong>
+                  <div style="font-size:11.5px; color:var(--mute); display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                    ${t.status === "done"
+                      ? `<span>${escapeHtml(t.assignee)}</span>`
+                      : `<select class="task-reassign-select" aria-label="Reassign task" onchange="reassignTask('${t.id}', this.value)">${state.staff.map(st => `<option value="${escapeHtml(st.id)}" ${st.name === t.assignee ? "selected" : ""}>${escapeHtml(st.name)}</option>`).join("")}</select>`}
+                    <span>· Due ${escapeHtml(t.due)}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="task-actions">
+                <button type="button" class="btn ${t.status === "done" ? "btn-ghost" : "btn-accent"} btn-sm" onclick="toggleTask('${t.id}')">${t.status === "done" ? "Reopen" : "Done ✓"}</button>
+                ${t.status === "done" ? `<button type="button" class="btn btn-danger btn-sm" aria-label="Remove completed task" onclick="removeTask('${t.id}')">Remove</button>` : ""}
+              </div>
+            </div>
+          `).join("") : `<div style="text-align:center; padding:24px 12px; color:var(--mute); font-size:13px;">No tasks right now — assign one above!</div>`}
         </div>
       </div>
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Shift Attendance &amp; Payroll</h3>
+        <div class="card-header" style="margin-bottom:12px;">
+          <h3 class="card-title">Shift Attendance &amp; Payroll</h3>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addEmployeeModal')">+ Add Employee</button>
+        </div>
         <div style="display:flex; flex-direction:column; gap:9px;">
-          ${state.staff.map(st => `<div class="task-row"><div style="display:flex; align-items:center; gap:10px;"><div class="avatar-circle" style="background:${st.color}">${st.initials}</div><div><strong style="font-size:13.5px;">${escapeHtml(st.name)}</strong><div style="font-size:11.5px; color:var(--mute);">${escapeHtml(st.role)} · ${st.shift} · ${st.pay}</div></div></div><button type="button" class="btn btn-sm ${st.present ? "btn-primary" : "btn-ghost"}" onclick="toggleAttendance('${st.id}')">${st.present ? "Present" : "Off"}</button></div>`).join("")}
+          ${state.staff.map(st => `
+            <div class="task-row">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                <div class="avatar-circle" style="background:${st.color}">${escapeHtml(st.initials)}</div>
+                <div style="min-width:0;">
+                  <strong style="font-size:13.5px;">${escapeHtml(st.name)}</strong>
+                  <div style="font-size:11.5px; color:var(--mute);">${escapeHtml(st.role)} · ${escapeHtml(st.shift)} · ${escapeHtml(st.pay)}</div>
+                </div>
+              </div>
+              <div class="task-actions">
+                <button type="button" class="btn btn-sm ${st.present ? "btn-primary" : "btn-ghost"}" onclick="toggleAttendance('${st.id}')">${st.present ? "Present" : "Off"}</button>
+                ${state.staff.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" style="padding:6px 9px;" aria-label="Remove ${escapeHtml(st.name)}" onclick="confirmRemoveEmployee('${st.id}')">×</button>` : ""}
+              </div>
+            </div>
+          `).join("")}
         </div>
       </div>
     </div>
   `;
 }
 
+function makeStaffInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (parts[0] || "ST").slice(0, 2).toUpperCase();
+}
+
+function handleAddEmployee(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const name = String(fd.get("name") || "").trim();
+  if (!name) return;
+  const maxNum = state.staff.reduce((max, s) => {
+    const m = /^ST(\d+)$/.exec(s.id);
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  const newEmp = {
+    id: `ST${maxNum + 1}`,
+    initials: makeStaffInitials(name),
+    name,
+    role: String(fd.get("role") || "Staff").trim(),
+    shift: String(fd.get("shift") || "Full Day"),
+    pay: String(fd.get("pay") || "₹12,000/mo").trim(),
+    present: true,
+    color: STAFF_AVATAR_COLORS[state.staff.length % STAFF_AVATAR_COLORS.length]
+  };
+  state.staff.push(newEmp);
+  saveState("staff_add");
+  e.target.reset();
+  closeModal("addEmployeeModal");
+  showToast(`Added employee "${newEmp.name}" (${newEmp.role})`);
+  render();
+}
+
+function confirmRemoveEmployee(id) {
+  const emp = state.staff.find(s => s.id === id);
+  if (!emp || state.staff.length <= 1) return;
+  showConfirmModal({
+    title: `Remove ${emp.name}?`,
+    message: "Existing completed tasks keep their history. You can add them back anytime.",
+    confirmLabel: "Remove Employee",
+    danger: true,
+    onConfirm: () => {
+      state.staff = state.staff.filter(s => s.id !== id);
+      saveState("staff_del");
+      showToast(`Removed ${emp.name}`);
+      render();
+    }
+  });
+}
+
 function addQuickTask(e) {
   e.preventDefault();
-  const txt = new FormData(e.target).get("task").trim();
-  const st = state.staff.find(p => txt.toLowerCase().includes(p.name.split(" ")[0].toLowerCase())) || state.staff[0];
+  const fd = new FormData(e.target);
+  const txt = String(fd.get("task") || "").trim();
+  if (!txt) return;
+  const chosenId = fd.get("staffId");
+  let st = null;
+  if (chosenId && chosenId !== "auto") {
+    st = state.staff.find(p => p.id === chosenId);
+  }
+  if (!st) {
+    const lower = txt.toLowerCase();
+    st = state.staff.find(p => lower.includes(p.name.toLowerCase()))
+      || state.staff.find(p => lower.includes(p.name.split(" ")[0].toLowerCase()));
+  }
+  if (!st) {
+    const counts = new Map(state.staff.map(p => [p.name, 0]));
+    state.tasks.filter(t => t.status !== "done").forEach(t => {
+      if (counts.has(t.assignee)) counts.set(t.assignee, counts.get(t.assignee) + 1);
+    });
+    st = [...state.staff].sort((a, b) => (counts.get(a.name) || 0) - (counts.get(b.name) || 0))[0];
+  }
   const due = (txt.match(/(?:before|by|at)\s+([0-9:]+(?:\s*[ap]m)?)/i) || [])[1] || "Today";
-  state.tasks.unshift({ id: "TK" + Date.now(), title: txt, assignee: st.name, initials: st.initials, due: due.toUpperCase(), status: "pending" });
-  saveState("task_add"); e.target.reset(); showToast(`Assigned to ${st.name}`); render();
+  state.tasks.unshift({ id: `TK${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: txt, assignee: st.name, initials: st.initials, due: due.toUpperCase(), status: "pending" });
+  saveState("task_add");
+  e.target.reset();
+  showToast(`Assigned to ${st.name}`);
+  render();
+}
+
+function reassignTask(taskId, staffId) {
+  const t = state.tasks.find(x => x.id === taskId);
+  const st = state.staff.find(s => s.id === staffId);
+  if (!t || !st) return;
+  t.assignee = st.name;
+  t.initials = st.initials;
+  saveState("task_reassign");
+  showToast(`Reassigned task to ${st.name}`);
+  render();
+}
+
+function removeTask(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  state.tasks = state.tasks.filter(x => x.id !== id);
+  saveState("task_del");
+  showToast("Removed task from list");
+  render();
+}
+
+function clearCompletedTasks() {
+  const doneCount = state.tasks.filter(t => t.status === "done").length;
+  if (!doneCount) return;
+  state.tasks = state.tasks.filter(t => t.status !== "done");
+  saveState("task_clear");
+  showToast(`Cleared ${doneCount} completed ${doneCount === 1 ? "task" : "tasks"}`);
+  render();
 }
 
 function toggleTask(id) { const t = state.tasks.find(x => x.id === id); if (t) { t.status = t.status === "done" ? "pending" : "done"; saveState("task"); render(); } }
@@ -1888,7 +2121,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault(); openCommandModal();
   } else if (e.key === "Escape") {
-    ["commandModal", "menuModal", "addTableModal", "tableModal", "qrModal", "billScanModal", "zReportModal", "confirmModal", "settingsModal", "filmModal"].forEach(id => document.getElementById(id)?.classList.remove("open"));
+    ["commandModal", "menuModal", "addTableModal", "addEmployeeModal", "addStockModal", "tableModal", "qrModal", "billScanModal", "zReportModal", "confirmModal", "settingsModal", "filmModal"].forEach(id => document.getElementById(id)?.classList.remove("open"));
   }
 });
 

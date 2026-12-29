@@ -175,7 +175,16 @@ function parseCommandIntent(raw) {
 
   if (text.toLowerCase().startsWith("task:") || text.toLowerCase().startsWith("assign")) {
     const clean = text.replace(/^(task:|assign)\s*/i, "").trim();
-    const matchedStaff = state.staff.find(st => clean.toLowerCase().includes(st.name.split(" ")[0].toLowerCase())) || state.staff[0];
+    const lower = clean.toLowerCase();
+    let matchedStaff = state.staff.find(st => lower.includes(st.name.toLowerCase()))
+      || state.staff.find(st => lower.includes(st.name.split(" ")[0].toLowerCase()));
+    if (!matchedStaff) {
+      const counts = new Map(state.staff.map(p => [p.name, 0]));
+      state.tasks.filter(t => t.status !== "done").forEach(t => {
+        if (counts.has(t.assignee)) counts.set(t.assignee, counts.get(t.assignee) + 1);
+      });
+      matchedStaff = [...state.staff].sort((a, b) => (counts.get(a.name) || 0) - (counts.get(b.name) || 0))[0];
+    }
     const dueMatch = clean.match(/(?:before|by|at)\s+([0-9:]+(?:\s*[ap]m)?)/i);
     return {
       kind: "task",
@@ -314,7 +323,7 @@ function executeParsedIntent(intent) {
     return { ok: true, msg: `Reserved ${intent.tableId} for ${intent.guestName} (${intent.time})`, closeModal: true };
   }
   if (intent.kind === "task") {
-    state.tasks.unshift({ id: "TK" + Date.now(), title: intent.title, assignee: intent.assignee, initials: intent.initials, due: intent.due, status: "pending" });
+    state.tasks.unshift({ id: `TK${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: intent.title, assignee: intent.assignee, initials: intent.initials, due: intent.due, status: "pending" });
     saveState("task_add");
     return { ok: true, msg: `Assigned task to ${intent.assignee}!`, closeModal: true };
   }
