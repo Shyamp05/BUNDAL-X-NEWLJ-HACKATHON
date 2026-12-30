@@ -690,15 +690,14 @@ function renderOverview() {
       <div>
         <div class="hero-eyebrow"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" />Bundals × New LJ Hackathon · Restaurant Bundal</div>
         <h2 class="hero-title">Every restaurant tool your kitchen needs. In <span class="hand-underline">one box.<img src="${BUNDALS_ASSETS.underlineAmber}" alt="" /></span></h2>
-        <p class="hero-sub">Say it once in English. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Google AI Studio Bill Photo OCR, Khata, Z-Report, and live 2-screen sync.</p>
+        <p class="hero-sub">Say it once in English. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Bundal AI Bill Photo OCR, Khata, Z-Report, and live multi-device sync.</p>
         <div class="hero-actions">
           <button type="button" class="btn btn-primary" onclick="openCommandModal()">Say it once (Ctrl+K)</button>
-          <button type="button" class="btn btn-accent" onclick="openSecondScreen('kitchen')">Open 2nd KDS Screen</button>
           <button type="button" class="btn btn-ghost" onclick="openZReport()">Daily Z-Report</button>
         </div>
         <div class="hero-proof-row">
           <span class="proof-chip"><img src="${BUNDALS_ASSETS.icons.boxOk}" alt="" /> 11 apps · 4 roles</span>
-          <span class="proof-chip"><img src="${BUNDALS_ASSETS.icons.served}" alt="" /> Google AI Studio ready</span>
+          <span class="proof-chip"><img src="${BUNDALS_ASSETS.icons.served}" alt="" /> Bundal AI ready</span>
           <span class="proof-chip"><img src="${BUNDALS_ASSETS.icons.rupeeHand}" alt="" /> ₹0 free tier</span>
         </div>
       </div>
@@ -723,17 +722,6 @@ function renderOverview() {
         </div>
       </div>
     </section>
-
-    <div class="weather-strip">
-      <div class="weather-left">
-        <img src="${BUNDALS_ASSETS.icons.weather}" alt="" />
-        <div>
-          <div class="weather-title">Ahmedabad Weather Upsell · ${weatherInfo.temp}°C ${weatherInfo.label}</div>
-          <div class="weather-sub">${escapeHtml(weatherInfo.tip)} <span style="opacity:.7">(${weatherInfo.source})</span></div>
-        </div>
-      </div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="switchView('orders')">Open POS →</button>
-    </div>
 
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Today's Revenue</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.billing}" alt="" /></div><div class="kpi-value">${formatINR(paidRevenue + openRevenue)}</div><div class="kpi-delta">${formatINR(paidRevenue)} billed · ${formatINR(openRevenue)} running</div></div>
@@ -1567,6 +1555,30 @@ function deleteMenuItem(id) {
 // =====================================================================
 // 6. BILLING, UPI QR, SPLIT, WHATSAPP & DAILY Z-REPORT
 // =====================================================================
+function amountInWordsINR(amount) {
+  const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+  const under100 = (n) => n < 20 ? ones[n] : `${tens[Math.floor(n / 10)]}${n % 10 ? " " + ones[n % 10] : ""}`;
+  const under1000 = (n) => n < 100 ? under100(n) : `${ones[Math.floor(n / 100)]} Hundred${n % 100 ? " " + under100(n % 100) : ""}`;
+  const toWords = (n) => {
+    if (n === 0) return "Zero";
+    const parts = [];
+    const crore = Math.floor(n / 10000000); n %= 10000000;
+    const lakh = Math.floor(n / 100000); n %= 100000;
+    const thousand = Math.floor(n / 1000); n %= 1000;
+    if (crore) parts.push(`${under1000(crore)} Crore`);
+    if (lakh) parts.push(`${under100(lakh)} Lakh`);
+    if (thousand) parts.push(`${under100(thousand)} Thousand`);
+    if (n) parts.push(under1000(n));
+    return parts.join(" ");
+  };
+  const safe = Math.max(0, Number(amount || 0));
+  let rupees = Math.floor(safe);
+  let paise = Math.round((safe - rupees) * 100);
+  if (paise === 100) { rupees += 1; paise = 0; }
+  return `Rupees ${toWords(rupees)}${paise > 0 ? ` and ${under100(paise)} Paise` : ""} Only`;
+}
+
 function renderBilling() {
   const billableRefs = getOpenOrderRefs();
   if (!billableRefs.some(r => r.id === billingTableId)) {
@@ -1585,6 +1597,7 @@ function renderBilling() {
     combined.get(key).qty += i.qty;
   }));
   const items = Array.from(combined.values());
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
   const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
   const cgst = +(subtotal * (state.restaurant.taxRate / 2)).toFixed(2);
   const sgst = +(+(subtotal * state.restaurant.taxRate).toFixed(2) - cgst).toFixed(2);
@@ -1592,6 +1605,11 @@ function renderBilling() {
   const perGuest = billingSplit > 0 ? total / billingSplit : total;
   const upiUri = `upi://pay?pa=${encodeURIComponent(state.restaurant.upiId || "spiceroute@upi")}&pn=${encodeURIComponent(state.restaurant.name)}&am=${total.toFixed(2)}&cu=INR`;
   const upiSvg = total > 0 ? BundalQR.renderSVG(upiUri, 116) : "";
+  const invoiceQrSvg = total > 0 ? BundalQR.renderSVG(upiUri, 78, "#111111", "#FFFFFF") : "";
+  const draftInvNo = `INV-2026-${String(state.counters.inv).padStart(3, "0")}`;
+  const billDateStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const billTimeStr = nowTime();
+  const fmtMoney = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const byMode = { UPI: 0, Card: 0, Cash: 0, Khata: 0 };
   state.bills.forEach(b => { byMode[b.payment] = (byMode[b.payment] || 0) + b.total; });
@@ -1610,8 +1628,8 @@ function renderBilling() {
       </div>
     </div>
 
-    <div class="two-col">
-      <div class="card">
+    <div class="two-col billing-layout">
+      <div class="card bill-print-card">
         <div class="form-grid no-print" style="margin-bottom:14px;">
           <div class="field"><label>Table / Order with Open KOTs</label><select class="select" onchange="billingTableId=this.value; billingDiscount=0; render();"><option value="">-- Select table or order --</option>${billableRefs.map(r => `<option value="${escapeHtml(r.id)}" ${r.id === billingTableId ? "selected" : ""}>${escapeHtml(r.label)}</option>`).join("")}</select></div>
           <div class="field"><label>Payment Mode</label><select class="select" onchange="billingPayment=this.value; render();">${["UPI", "Card", "Cash", "Khata"].map(pm => `<option ${billingPayment === pm ? "selected" : ""}>${pm}</option>`).join("")}</select></div>
@@ -1620,14 +1638,72 @@ function renderBilling() {
           ${billingPayment === "Khata" ? `<div class="field" style="grid-column:1/-1;"><label>Post To Khata Account</label><select class="select" onchange="billingKhataId=this.value;">${state.khata.map(k => `<option value="${k.id}" ${k.id === billingKhataId ? "selected" : ""}>${escapeHtml(k.name)} (Bal: ${formatINR(k.balance)})</option>`).join("")}</select></div>` : ""}
         </div>
 
-        <div class="receipt-box">
-          <div style="text-align:center; margin-bottom:10px;"><div class="receipt-brand"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" /><strong style="font-size:16px; font-family:var(--logo);">${escapeHtml(state.restaurant.name)}</strong></div><span style="font-size:12px; color:var(--mute);">${escapeHtml(state.restaurant.branch)} · GSTIN: ${escapeHtml(state.restaurant.gstin)}</span>${billingTableId ? `<div style="font-size:11.5px; font-weight:700; color:var(--mute); margin-top:4px;">${activeOrderType === "Dine-In" ? `Table ${escapeHtml(billingTableId)}` : `${escapeHtml(activeOrderType)} · ${escapeHtml(billingTableId)}${activeMeta ? ` · ${escapeHtml(activeMeta)}` : ""}`}</div>` : ""}</div>
-          ${items.length ? items.map(i => `<div class="receipt-line"><span>${escapeHtml(i.name)} × ${i.qty}</span><span>${formatINR(i.price * i.qty)}</span></div>`).join("") : `<div style="color:var(--mute); text-align:center; padding:18px;">Select a table with running orders to generate a bill.</div>`}
-          <div class="receipt-line" style="margin-top:8px;"><span>Subtotal</span><span>${formatINR(subtotal)}</span></div>
-          <div class="receipt-line"><span>CGST (2.5%)</span><span>${formatINR(cgst)}</span></div>
-          <div class="receipt-line"><span>SGST (2.5%)</span><span>${formatINR(sgst)}</span></div>
-          <div class="receipt-line"><span>Discount</span><span>−${formatINR(billingDiscount)}</span></div>
-          <div class="receipt-line receipt-total"><span>Grand Total</span><span>${formatINR(total)}</span></div>
+        <div class="tax-invoice" id="taxInvoiceDoc">
+          <div class="ti-head">
+            <div class="ti-badge">Tax Invoice</div>
+            <div class="ti-brand">${escapeHtml(state.restaurant.name)}</div>
+            <div class="ti-sub">${escapeHtml(state.restaurant.branch)}</div>
+            <div class="ti-sub">${state.restaurant.phone ? `Ph: +${escapeHtml(String(state.restaurant.phone).replace(/^\+/, ""))} · ` : ""}GSTIN: <strong>${escapeHtml(state.restaurant.gstin)}</strong></div>
+            <div class="ti-sub">SAC: 996331 · Restaurant &amp; Dining Services</div>
+          </div>
+
+          <div class="ti-meta-grid">
+            <div><span>Invoice No.</span><strong>${escapeHtml(draftInvNo)}</strong></div>
+            <div><span>Date</span><strong>${escapeHtml(billDateStr)}</strong></div>
+            <div><span>Order Ref</span><strong>${billingTableId ? escapeHtml(activeOrderType === "Dine-In" ? `Table ${billingTableId}` : `${activeOrderType} · ${billingTableId}`) : "—"}</strong></div>
+            <div><span>Time</span><strong>${escapeHtml(billTimeStr)}</strong></div>
+            <div><span>Payment Mode</span><strong>${escapeHtml(billingPayment)}</strong></div>
+            <div><span>Billed By</span><strong>${escapeHtml(ROLE_CONFIG[currentRole]?.label || "Staff")}</strong></div>
+            ${activeMeta ? `<div style="grid-column:1/-1;"><span>Customer</span><strong>${escapeHtml(activeMeta)}</strong></div>` : ""}
+          </div>
+
+          <table class="ti-table">
+            <thead>
+              <tr>
+                <th class="ti-col-item">Item</th>
+                <th class="ti-col-num">Qty</th>
+                <th class="ti-col-num">Rate</th>
+                <th class="ti-col-num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.length
+                ? items.map(i => `<tr><td class="ti-col-item">${escapeHtml(i.name)}</td><td class="ti-col-num">${i.qty}</td><td class="ti-col-num">${fmtMoney(i.price)}</td><td class="ti-col-num"><strong>${fmtMoney(i.price * i.qty)}</strong></td></tr>`).join("")
+                : `<tr><td colspan="4" class="ti-empty">Select a table with running orders to generate a GST invoice.</td></tr>`}
+            </tbody>
+          </table>
+
+          <div class="ti-summary">
+            <div class="ti-sum-row"><span>Subtotal (${items.length} ${items.length === 1 ? "item" : "items"} · ${totalQty} qty)</span><span>${fmtMoney(subtotal)}</span></div>
+            <div class="ti-sum-row"><span>CGST @ 2.5%</span><span>${fmtMoney(cgst)}</span></div>
+            <div class="ti-sum-row"><span>SGST @ 2.5%</span><span>${fmtMoney(sgst)}</span></div>
+            <div class="ti-sum-row"><span>Discount</span><span>−${fmtMoney(billingDiscount)}</span></div>
+            <div class="ti-grand-row"><span>Grand Total</span><strong>${fmtMoney(total)}</strong></div>
+            ${total > 0 ? `<div class="ti-words">${escapeHtml(amountInWordsINR(total))}</div>` : ""}
+          </div>
+
+          ${total > 0 ? `
+            <div class="ti-foot-row">
+              <div class="ti-qr-box">
+                <div class="ti-qr-svg">${invoiceQrSvg}</div>
+                <div class="ti-qr-meta">
+                  <strong>Scan &amp; Pay via UPI</strong>
+                  <span>${escapeHtml(state.restaurant.upiId || "spiceroute@upi")}</span>
+                  <span>Exact Amount: ${fmtMoney(total)}</span>
+                </div>
+              </div>
+              <div class="ti-sign-box">
+                <div class="ti-sign-line"></div>
+                <span>Authorised Signatory</span>
+                <small>For ${escapeHtml(state.restaurant.name)}</small>
+              </div>
+            </div>
+          ` : ""}
+
+          <div class="ti-footer">
+            <div>This is a computer-generated GST tax invoice.</div>
+            <strong>Thank you for dining with us! Please visit again.</strong>
+          </div>
         </div>
 
         ${total > 0 ? `
@@ -1640,11 +1716,11 @@ function renderBilling() {
 
         <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;" class="no-print">
           <button type="button" class="btn btn-primary" style="flex:1" onclick="settleBill()" ${items.length ? "" : "disabled"}>${billingPayment === "Khata" ? (isDiningTableId(billingTableId) ? "Post to Khata & Free Table" : "Post to Khata & Settle") : (isDiningTableId(billingTableId) ? "Mark Paid & Free Table" : "Mark Paid & Settle Order")}</button>
-          <button type="button" class="btn btn-ghost" onclick="window.print()">Print Receipt</button>
+          <button type="button" class="btn btn-ghost" onclick="window.print()">Print Invoice</button>
         </div>
       </div>
 
-      <div class="card">
+      <div class="card no-print">
         <div class="card-header"><h3 class="card-title">Payment Split &amp; History</h3><button type="button" class="btn btn-ghost btn-sm" onclick="exportBillsCSV()"><img class="btn-svg" src="${BUNDALS_ASSETS.icons.export}" alt="" /> CSV</button></div>
         <div class="payment-split-row" style="grid-template-columns:repeat(2,1fr);">
           <div class="split-card"><strong>${formatINR(byMode.UPI)}</strong><span>UPI</span></div>

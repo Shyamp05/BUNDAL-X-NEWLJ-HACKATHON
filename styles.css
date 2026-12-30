@@ -2152,6 +2152,10 @@ img {
   }
 }
 
+@page {
+  margin: 10mm;
+}
+
 @media print {
   .sidebar, .sidebar-backdrop, .topbar, .no-print, .toast, .modal-backdrop, .module-banner { display: none !important; }
   body:has(#qrModal.open) .app-shell,
@@ -2164,8 +2168,25 @@ img {
   .app-shell { display: block; }
   .main { margin-left: 0; }
   .content { padding: 0; }
-  body { background: #fff; }
-  .receipt-box { border: 1px solid #000; }
+  body { background: #fff !important; color: #111 !important; }
+  .billing-layout { display: block !important; }
+  .bill-print-card { border: none !important; box-shadow: none !important; padding: 0 !important; background: #fff !important; }
+  .tax-invoice {
+    max-width: 440px;
+    margin: 0 auto !important;
+    border: 1.5px solid #111 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .tax-invoice *, .tax-invoice strong { color: #111 !important; }
+  .ti-badge { border-color: #111 !important; background: #111 !important; color: #fff !important; }
+  .ti-table th { background: #f3f4f6 !important; border-color: #111 !important; }
+  .ti-table td, .ti-meta-grid, .ti-sum-row, .ti-grand-row, .ti-foot-row, .ti-footer { border-color: #cbd5e1 !important; }
+  .ti-grand-row { border-top: 2px solid #111 !important; border-bottom: 2px solid #111 !important; background: #f8fafc !important; }
+  .ti-sign-line { border-color: #111 !important; }
+  .receipt-box { border: 1px solid #111 !important; border-radius: 0 !important; box-shadow: none !important; }
 }
 
 /* =====================================================================
@@ -3577,9 +3598,244 @@ button.live-pill:hover {
   opacity: 0.65;
 }
 
+/* =====================================================================
+   Professional GST Tax Invoice
+   ===================================================================== */
+.tax-invoice {
+  background: var(--white);
+  border: 1.5px solid #1F2937;
+  border-radius: 6px;
+  padding: 20px 20px 16px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--shadow-xs);
+}
+
+[data-theme="dark"] .tax-invoice {
+  border-color: #574B41;
+}
+
+.ti-head {
+  text-align: center;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.ti-badge {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 2px;
+  margin-bottom: 8px;
+}
+
+.ti-brand {
+  font-family: var(--logo);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.ti-sub {
+  font-size: 11.5px;
+  color: var(--mute);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.ti-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 11.5px;
+}
+
+.ti-meta-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ti-meta-grid span {
+  color: var(--mute);
+}
+
+.ti-meta-grid strong {
+  color: var(--ink);
+  font-weight: 700;
+  text-align: right;
+}
+
+.ti-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+
+.ti-table th {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-bottom: 1.5px solid var(--ink);
+  padding: 7px 6px;
+}
+
+.ti-table td {
+  padding: 8px 6px;
+  border-bottom: 1px dashed var(--line);
+  color: var(--ink);
+  vertical-align: top;
+}
+
+.ti-col-item {
+  text-align: left;
+}
+
+.ti-col-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ti-empty {
+  text-align: center;
+  color: var(--mute) !important;
+  padding: 18px 8px !important;
+}
+
+.ti-summary {
+  margin-top: 10px;
+}
+
+.ti-sum-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 3.5px 2px;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+
+.ti-grand-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding: 9px 8px;
+  background: var(--surface);
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  font-size: 14.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.ti-grand-row strong {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.ti-words {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--mute);
+  padding: 7px 2px 8px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.ti-foot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.ti-qr-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ti-qr-svg {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  padding: 4px;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.ti-qr-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--mute);
+}
+
+.ti-qr-meta strong {
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.ti-sign-box {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--ink);
+  min-width: 110px;
+}
+
+.ti-sign-line {
+  width: 105px;
+  border-bottom: 1px solid var(--ink);
+  height: 28px;
+  margin-bottom: 2px;
+}
+
+.ti-sign-box small {
+  font-size: 9.5px;
+  color: var(--mute);
+}
+
+.ti-footer {
+  text-align: center;
+  padding-top: 10px;
+  font-size: 10.5px;
+  color: var(--mute);
+  line-height: 1.45;
+}
+
+.ti-footer strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
 @media (max-width: 640px) {
   .task-assign-form { grid-template-columns: 1fr; }
   .inline-stock-grid { grid-template-columns: 1fr 1fr; }
   .menu-photo-uploader { flex-direction: column; align-items: stretch; }
   .menu-photo-preview { width: 100%; height: 140px; }
+  .ti-meta-grid { grid-template-columns: 1fr; }
+  .ti-foot-row { flex-direction: column; align-items: stretch; }
+  .ti-sign-box { align-items: flex-start; text-align: left; }
 }
