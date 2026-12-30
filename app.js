@@ -48,6 +48,7 @@ let billingDiscount = 0;
 let billingPayment = "UPI";
 let billingSplit = 2;
 let billsSearch = "";
+let ownerAnalyticsPeriod = "month";
 
 let soundEnabled = true;
 let iconGroupFilter = "Restaurant Core (bfd)";
@@ -656,6 +657,91 @@ function buildChannelDonutSVG() {
   `;
 }
 
+function buildOwnerTrendSVG(trend) {
+  const data = trend || [];
+  if (!data.length) return "";
+  const maxV = Math.max(...data.map(d => d.value), 100);
+  const w = 440, h = 152, padB = 26, padT = 18;
+  const barW = Math.min(48, Math.max(24, Math.floor((w - 40) / data.length) - 16));
+  const gap = data.length > 1 ? (w - 40 - barW * data.length) / (data.length - 1) : 0;
+  const bars = data.map((d, idx) => {
+    const bh = Math.max(6, (d.value / maxV) * (h - padB - padT));
+    const x = 20 + idx * (barW + gap), y = h - padB - bh;
+    const lblVal = d.value >= 1000 ? `₹${(d.value / 1000).toFixed(1)}k` : `₹${d.value}`;
+    return `
+      <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="8" fill="${d.isCurrent ? "#E4570F" : "var(--ink)"}" opacity="${d.isCurrent ? "1" : "0.82"}" />
+      <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--mute)">${lblVal}</text>
+      <text x="${x + barW / 2}" y="${h - 8}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--mute)">${escapeHtml(d.label)}</text>
+    `;
+  }).join("");
+  return `<svg class="svg-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Owner earnings trend">${bars}</svg>`;
+}
+
+function renderOwnerEarningsCard() {
+  const a = getAnalyticsForPeriod(ownerAnalyticsPeriod);
+  const titleMap = { today: "Today's Earnings & P&L", week: "Weekly Earnings & P&L (7 Days)", month: "Monthly Earnings & P&L (30 Days)" };
+  const profitClass = a.netProfit >= 0 ? "is-pos" : "is-neg";
+  return `
+    <section class="card owner-pnl-card" aria-label="Owner earnings and profit analytics">
+      <div class="owner-pnl-head">
+        <div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h3 class="card-title">${titleMap[a.period]}</h3>
+            <span class="chip chip-free">Owner Only</span>
+          </div>
+          <p class="card-sub">Live sales, GST, food cost, prorated staff payroll &amp; estimated net profit</p>
+        </div>
+        <div class="owner-pnl-controls">
+          <div class="owner-period-tabs" role="tablist" aria-label="Earnings period">
+            <button type="button" class="pill-tab ${ownerAnalyticsPeriod === "today" ? "active" : ""}" role="tab" aria-selected="${ownerAnalyticsPeriod === "today"}" onclick="ownerAnalyticsPeriod='today'; render();">Today</button>
+            <button type="button" class="pill-tab ${ownerAnalyticsPeriod === "week" ? "active" : ""}" role="tab" aria-selected="${ownerAnalyticsPeriod === "week"}" onclick="ownerAnalyticsPeriod='week'; render();">Weekly</button>
+            <button type="button" class="pill-tab ${ownerAnalyticsPeriod === "month" ? "active" : ""}" role="tab" aria-selected="${ownerAnalyticsPeriod === "month"}" onclick="ownerAnalyticsPeriod='month'; render();">Monthly</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="exportBillsCSV()"><img class="btn-svg" src="${BUNDALS_ASSETS.icons.export}" alt="" /> CSV</button>
+        </div>
+      </div>
+
+      <div class="owner-pnl-kpis">
+        <div class="owner-kpi">
+          <span>Net Revenue</span>
+          <strong>${formatINR(a.netRevenue)}</strong>
+          <small>${formatINR(a.billedTotal)} billed · ${formatINR(a.servedUnbilled)} served</small>
+        </div>
+        <div class="owner-kpi">
+          <span>Est. Net Profit</span>
+          <strong class="${profitClass}">${formatINR(a.netProfit)}</strong>
+          <small>${a.marginPct}% net margin (after food &amp; payroll)</small>
+        </div>
+        <div class="owner-kpi">
+          <span>Food Cost + Payroll</span>
+          <strong>${formatINR(a.totalExpenses)}</strong>
+          <small>COGS ${formatINR(a.foodCost)} · Staff ${formatINR(a.payroll)}</small>
+        </div>
+        <div class="owner-kpi">
+          <span>GST Collected</span>
+          <strong>${formatINR(a.gst)}</strong>
+          <small>${a.billsCount} ${a.billsCount === 1 ? "bill" : "bills"} · AOV ${formatINR(a.aov)}</small>
+        </div>
+      </div>
+
+      <div class="owner-pnl-body">
+        <div class="owner-breakdown-grid">
+          <div class="owner-stat-row"><span>Gross Sales</span><strong>${formatINR(a.grossSales)}</strong></div>
+          <div class="owner-stat-row"><span>Discounts Given</span><strong>−${formatINR(a.discounts)}</strong></div>
+          <div class="owner-stat-row"><span>Supplier Purchases</span><strong>${formatINR(a.supplierSpend)}</strong></div>
+          <div class="owner-stat-row"><span>UPI Collected</span><strong>${formatINR(a.byMode.UPI)}</strong></div>
+          <div class="owner-stat-row"><span>Card Collected</span><strong>${formatINR(a.byMode.Card)}</strong></div>
+          <div class="owner-stat-row"><span>Cash Collected</span><strong>${formatINR(a.byMode.Cash)}</strong></div>
+        </div>
+        <div class="owner-trend-box">
+          <div class="owner-trend-title">${a.period === "today" ? "Hourly Revenue Trend" : a.period === "week" ? "Last 7 Days Revenue" : "Last 4 Weeks Revenue"}</div>
+          ${buildOwnerTrendSVG(a.trend)}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
 function renderOverview() {
   const paidRevenue = state.bills.reduce((s, b) => s + b.total, 0);
   const servedRevenue = getServedUnbilledRevenue();
@@ -723,6 +809,8 @@ function renderOverview() {
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Active Tables</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.tables}" alt="" /></div><div class="kpi-value">${occupiedCount} / ${state.tables.length}</div><div class="kpi-delta">${state.tables.length - occupiedCount} free now</div></div>
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Low Stock Alerts</span><img class="kpi-svg" src="${lowStock.length ? BUNDALS_ASSETS.icons.alert : BUNDALS_ASSETS.icons.boxOk}" alt="" /></div><div class="kpi-value">${lowStock.length}</div><div class="kpi-delta ${lowStock.length ? "warn" : ""}">${lowStock.length ? "Scan bill or send PO" : "All items healthy"}</div></div>
     </div>
+
+    ${currentRole === "owner" ? renderOwnerEarningsCard() : ""}
 
     <div class="chart-row">
       <div class="card"><div class="card-header" style="margin-bottom:8px;"><div><h3 class="card-title">Hourly Sales Trend</h3><p class="card-sub">Current rush hour (orange) updates live with open tables</p></div><span class="chip chip-free">Zero-lib SVG</span></div>${buildHourlySVG()}</div>
@@ -1812,7 +1900,7 @@ function settleBill() {
   activeKots.forEach(k => { k.status = "billed"; });
   const total = Math.max(0, +(subtotal + tax - discount).toFixed(2));
   const invId = nextInvId();
-  const billRecord = { id: invId, tableId: billingTableId, orderType: type, time: nowTime(), payment: billingPayment, subtotal, tax, discount, total, items };
+  const billRecord = { id: invId, tableId: billingTableId, orderType: type, time: nowTime(), createdAt: Date.now(), payment: billingPayment, subtotal, tax, discount, total, items };
   ["customerName", "phone", "pickupTime", "deliveryChannel", "orderRef", "address"].forEach(field => {
     if (firstMeta[field]) billRecord[field] = firstMeta[field];
   });

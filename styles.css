@@ -3830,6 +3830,150 @@ button.live-pill:hover {
   color: var(--ink);
 }
 
+/* =====================================================================
+   Owner Earnings & P&L Analytics (Today / Weekly / Monthly)
+   ===================================================================== */
+.owner-pnl-card {
+  margin-bottom: 18px;
+}
+
+.owner-pnl-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.owner-pnl-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.owner-period-tabs {
+  display: inline-flex;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px;
+}
+
+.owner-period-tabs .pill-tab {
+  padding: 5px 12px;
+  font-size: 12px;
+  border: none;
+}
+
+.owner-pnl-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.owner-kpi {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.owner-kpi span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--mute);
+}
+
+.owner-kpi strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.owner-kpi strong.is-pos {
+  color: var(--green);
+}
+
+.owner-kpi strong.is-neg {
+  color: var(--red);
+}
+
+.owner-kpi small {
+  font-size: 11px;
+  color: var(--mute);
+  line-height: 1.3;
+}
+
+.owner-pnl-body {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.owner-breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.owner-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.owner-stat-row:last-child {
+  border-bottom: none;
+}
+
+.owner-stat-row span {
+  color: var(--mute);
+}
+
+.owner-stat-row strong {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.owner-trend-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.owner-trend-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+@media (max-width: 960px) {
+  .owner-pnl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .owner-pnl-body { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 640px) {
   .task-assign-form { grid-template-columns: 1fr; }
   .inline-stock-grid { grid-template-columns: 1fr 1fr; }
@@ -3838,4 +3982,5 @@ button.live-pill:hover {
   .ti-meta-grid { grid-template-columns: 1fr; }
   .ti-foot-row { flex-direction: column; align-items: stretch; }
   .ti-sign-box { align-items: flex-start; text-align: left; }
+  .owner-pnl-kpis { grid-template-columns: 1fr; }
 }

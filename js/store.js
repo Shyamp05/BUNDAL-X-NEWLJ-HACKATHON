@@ -288,6 +288,144 @@ function getOpenRevenue() {
   return getOpenOrderRefs().reduce((s, r) => s + r.total, 0);
 }
 
+function parseMonthlyStaffPay(payStr) {
+  const raw = String(payStr || "").toLowerCase();
+  const num = Number(raw.replace(/[^0-9.]/g, "")) || 0;
+  if (!num) return 0;
+  if (raw.includes("/day") || raw.includes("per day")) return Math.round(num * 30);
+  if (raw.includes("/wk") || raw.includes("/week")) return Math.round(num * 4.33);
+  if (raw.includes("/hr") || raw.includes("/hour")) return Math.round(num * 8 * 26);
+  return Math.round(num);
+}
+
+function getMonthlyPayroll() {
+  return (state.staff || []).reduce((sum, st) => sum + parseMonthlyStaffPay(st.pay), 0);
+}
+
+function getBillFoodCost(bill) {
+  return (bill?.items || []).reduce((sum, it) => {
+    const m = state.menu.find(x => x.name === it.name || x.id === it.menuId);
+    const unitCost = m ? getRecipeCost(m) : Math.round((Number(it.price || 0)) * 0.35);
+    return sum + unitCost * Number(it.qty || 0);
+  }, 0);
+}
+
+function getBillTimestamp(bill) {
+  if (Number.isFinite(Number(bill?.createdAt)) && Number(bill.createdAt) > 0) {
+    return Number(bill.createdAt);
+  }
+  return Date.now();
+}
+
+function getSupplierBillTimestamp(sb) {
+  if (sb?.date) {
+    const t = Date.parse(sb.date);
+    if (Number.isFinite(t)) return t;
+  }
+  return Date.now();
+}
+
+function getAnalyticsForPeriod(period = "month") {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86400000;
+  const startTs = period === "today"
+    ? startOfToday
+    : period === "week"
+      ? startOfToday - 6 * dayMs
+      : startOfToday - 29 * dayMs;
+
+  const bills = (state.bills || []).filter(b => getBillTimestamp(b) >= startTs);
+  const grossSales = +bills.reduce((s, b) => s + Number(b.subtotal || 0), 0).toFixed(2);
+  const discounts = +bills.reduce((s, b) => s + Number(b.discount || 0), 0).toFixed(2);
+  const gst = +bills.reduce((s, b) => s + Number(b.tax || 0), 0).toFixed(2);
+  const billedTotal = +bills.reduce((s, b) => s + Number(b.total || 0), 0).toFixed(2);
+  const servedUnbilled = getServedUnbilledRevenue();
+  const netRevenue = +(billedTotal + servedUnbilled).toFixed(2);
+  const foodCostBills = bills.reduce((s, b) => s + getBillFoodCost(b), 0);
+  const foodCostServed = (state.kots || [])
+    .filter(k => k.status === "served")
+    .reduce((s, k) => s + getBillFoodCost(k), 0);
+  const foodCost = Math.round(foodCostBills + foodCostServed);
+
+  const monthlyPayroll = getMonthlyPayroll();
+  const daysInPeriod = period === "today" ? 1 : period === "week" ? 7 : 30;
+  const payroll = Math.round((monthlyPayroll / 30) * daysInPeriod);
+  const supplierSpend = Math.round(
+    (state.supplierBills || [])
+      .filter(sb => getSupplierBillTimestamp(sb) >= startTs)
+      .reduce((s, sb) => s + Number(sb.total || 0), 0)
+  );
+
+  const revenueExTax = Math.max(0, +(netRevenue - gst).toFixed(2));
+  const totalExpenses = Math.round(foodCost + payroll);
+  const netProfit = Math.round(revenueExTax - totalExpenses);
+  const marginPct = revenueExTax > 0 ? Math.round((netProfit / revenueExTax) * 100) : 0;
+  const aov = bills.length ? Math.round(billedTotal / bills.length) : 0;
+
+  const byMode = { UPI: 0, Card: 0, Cash: 0 };
+  bills.forEach(b => {
+    if (byMode[b.payment] !== undefined) byMode[b.payment] = +(byMode[b.payment] + Number(b.total || 0)).toFixed(2);
+  });
+
+  // Build period trend bars
+  const trend = [];
+  if (period === "week") {
+    for (let i = 6; i >= 0; i--) {
+      const dStart = startOfToday - i * dayMs;
+      const dEnd = dStart + dayMs;
+      const dObj = new Date(dStart);
+      const label = dObj.toLocaleDateString("en-IN", { weekday: "short" });
+      let val = bills.filter(b => {
+        const ts = getBillTimestamp(b);
+        return ts >= dStart && ts < dEnd;
+      }).reduce((s, b) => s + Number(b.total || 0), 0);
+      if (i === 0) val += servedUnbilled;
+      trend.push({ label, value: Math.round(val), isCurrent: i === 0 });
+    }
+  } else if (period === "month") {
+    for (let w = 3; w >= 0; w--) {
+      const wEnd = startOfToday + dayMs - w * 7 * dayMs;
+      const wStart = wEnd - 7 * dayMs;
+      const label = w === 0 ? "This Wk" : `Wk -${w}`;
+      let val = bills.filter(b => {
+        const ts = getBillTimestamp(b);
+        return ts >= wStart && ts < wEnd;
+      }).reduce((s, b) => s + Number(b.total || 0), 0);
+      if (w === 0) val += servedUnbilled;
+      trend.push({ label, value: Math.round(val), isCurrent: w === 0 });
+    }
+  } else {
+    const running = servedUnbilled;
+    (state.hourlyBaseline || []).forEach((d, idx, arr) => {
+      const isLast = idx === arr.length - 1;
+      trend.push({ label: d.label, value: Math.round(d.value + (isLast ? running : 0)), isCurrent: isLast });
+    });
+  }
+
+  return {
+    period,
+    daysInPeriod,
+    billsCount: bills.length,
+    grossSales,
+    discounts,
+    gst,
+    billedTotal,
+    servedUnbilled,
+    netRevenue,
+    foodCost,
+    payroll,
+    monthlyPayroll,
+    supplierSpend,
+    totalExpenses,
+    netProfit,
+    marginPct,
+    aov,
+    byMode,
+    trend
+  };
+}
+
 function getLowStockItems() {
   return state.stock.filter(s => s.qty <= s.minQty);
 }
