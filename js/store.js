@@ -14,7 +14,7 @@ const ROLE_CONFIG = {
   owner: {
     label: "Owner",
     landing: "overview",
-    views: ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai", "ecosystem"]
+    views: ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai"]
   },
   captain: {
     label: "Captain",
@@ -82,9 +82,21 @@ function normalizeState(parsed) {
     ...k
   }));
   merged.tables = (merged.tables || base.tables).map(t => ({ reservedFor: "", ...t }));
+  const MISMATCHED_LEGACY_PHOTOS = new Set([
+    "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=800&auto=format&fit=crop&q=80",
+    "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=800&auto=format&fit=crop&q=80",
+    "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=800&auto=format&fit=crop&q=80",
+    "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=800&auto=format&fit=crop&q=80",
+    "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800&auto=format&fit=crop&q=80",
+    "https://images.unsplash.com/photo-1572490122747-3968b75cc699?w=800&auto=format&fit=crop&q=80",
+    "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=600&auto=format&fit=crop&q=80"
+  ]);
   merged.menu = (merged.menu || base.menu).map(m => {
     const recipe = getItemRecipe(m);
-    return { photo: "", ...m, recipe, stockKey: recipe[0]?.stockId || m.stockKey || "S1", stockUse: recipe[0]?.qty || m.stockUse || 0.2 };
+    const seedMatch = base.menu.find(sm => sm.id === m.id);
+    const currentPhoto = MISMATCHED_LEGACY_PHOTOS.has(m.photo) ? "" : m.photo;
+    const photo = currentPhoto || seedMatch?.photo || "";
+    return { ...m, photo, recipe, stockKey: recipe[0]?.stockId || m.stockKey || "S1", stockUse: recipe[0]?.qty || m.stockUse || 0.2 };
   });
   merged.stock = (merged.stock || base.stock).map(s => ({ phone: "919825011223", ...s }));
   merged.khata = merged.khata || base.khata;

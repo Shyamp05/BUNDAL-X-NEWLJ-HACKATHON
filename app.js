@@ -97,8 +97,9 @@ window.addEventListener("storage", (ev) => {
 });
 
 function buildGuestURL(tableId) {
-  const cleanBase = window.location.href.split("#")[0];
-  return `${cleanBase}#guest?table=${encodeURIComponent(tableId)}`;
+  const customBase = (state.restaurant.publicUrl || "").trim();
+  const base = customBase ? customBase.split("#")[0] : window.location.href.split("#")[0];
+  return `${base}#guest?table=${encodeURIComponent(tableId)}`;
 }
 
 function openSecondScreen(viewName) {
@@ -311,8 +312,7 @@ function switchView(view) {
     khata: ["Khata Ledger", "Searchable credit tabs & WhatsApp reminders"],
     stock: ["Stock & AI Bill Scanner", "Gemini Vision OCR + 10-check verification + POs"],
     team: ["Team & Tasks", "Say it once task board & shift attendance"],
-    ai: ["Bundal AI Assistant", aiLabel],
-    ecosystem: ["Brand & Tech", "396 Bundals assets + Hackathon Architecture"]
+    ai: ["Bundal AI Assistant", aiLabel]
   };
   const [title, crumb] = meta[view] || meta.overview;
   document.getElementById("pageTitle").textContent = title;
@@ -350,6 +350,7 @@ function openModal(id) {
       document.getElementById("menuModalTitle").textContent = "Add Menu Item";
       document.getElementById("menuSubmitBtn").textContent = "Save Dish";
       document.getElementById("mealDbNote").textContent = "";
+      if (typeof updateMenuPhotoPreview === "function") updateMenuPhotoPreview("");
       if (!draftRecipe.length) draftRecipe = [{ stockId: state.stock[0]?.id || "S1", qty: 0.2 }];
     }
     renderRecipeRows();
@@ -377,6 +378,9 @@ function closeModal(id) {
     document.getElementById("menuEditId").value = "";
     document.getElementById("addMenuForm").reset();
     document.getElementById("inlineStockDrawer")?.classList.add("hidden");
+    const fileInp = document.getElementById("menuPhotoFileInput");
+    if (fileInp) fileInp.value = "";
+    if (typeof updateMenuPhotoPreview === "function") updateMenuPhotoPreview("");
     draftRecipe = [];
   }
 }
@@ -509,7 +513,6 @@ function render() {
     case "stock": html = renderStock(); break;
     case "team": html = renderTeam(); break;
     case "ai": html = renderAI(); break;
-    case "ecosystem": html = renderEcosystem(); break;
   }
   c.innerHTML = `<div class="view-enter">${html}</div>`;
 }
@@ -611,15 +614,21 @@ function renderOverview() {
       </div>
 
       <div class="hero-media-col">
-        <div class="hero-float-badge"><img src="${BUNDALS_ASSETS.icons.kitchen}" alt="" /><span>Live Sync · ${activeKots} KOTs active</span></div>
-        <img class="hero-chef-float" src="${BUNDALS_ASSETS.plushies.chef}" alt="Chef Bundal mascot" />
-        <div class="hero-video-card">
-          <video id="heroInlineVideo" ${heroVideoPlaying ? "autoplay" : ""} muted loop playsinline preload="metadata" poster="${BUNDALS_ASSETS.heroPoster}">
-            <source src="${BUNDALS_ASSETS.heroVideo}" type="video/mp4" />
-          </video>
-          <div class="video-controls-bar">
-            <button type="button" class="glass-pill-btn" id="heroVideoToggleBtn" onclick="toggleHeroVideo()">${heroVideoPlaying ? "Pause" : "Play"}</button>
-            <button type="button" class="glass-pill-btn" onclick="openFilmModal()">Expand 1080p</button>
+        <div class="hero-photo-card">
+          <img class="hero-photo-img" src="./menu-images/hero-restaurant.jpg" alt="Spice Route Kitchen dining table with butter paneer, paneer tikka, garlic naan, biryani, masala chaas, and lime soda" />
+          <div class="hero-photo-scrim"></div>
+          <div class="hero-signature-strip" onclick="switchView('orders')" role="button" tabindex="0" aria-label="Open KOT and Order Builder" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchView('orders');}">
+            <div class="hero-sig-thumbs">
+              <img src="./menu-images/hara-bhara-kabab.jpg" alt="Hara Bhara Kabab" />
+              <img src="./menu-images/crispy-corn-chilly.jpg" alt="Crispy Corn Chilly" />
+              <img src="./menu-images/butter-naan.jpg" alt="Butter Naan" />
+              <img src="./menu-images/gulab-jamun.jpg" alt="Gulab Jamun" />
+            </div>
+            <div class="hero-sig-copy">
+              <strong>${escapeHtml(state.restaurant.name)}</strong>
+              <span>${state.menu.length} dishes · ${state.tables.length} tables</span>
+            </div>
+            <span class="hero-sig-arrow">Order →</span>
           </div>
         </div>
       </div>
@@ -733,7 +742,8 @@ function openTableActions(id) {
       <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('tableModal'); orderType='Dine-In'; selectedTableId='${t.id}'; switchView('orders');">Take / Add Order</button>
       <button type="button" class="btn btn-accent btn-sm" onclick="closeModal('tableModal'); openTableQR('${t.id}');">Table QR Menu</button>
       ${amt > 0 ? `<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('tableModal'); billingDiscount=0; billingTableId='${t.id}'; switchView('billing');">Settle Bill (${formatINR(amt)})</button>` : `<button type="button" class="btn btn-ghost btn-sm" onclick="quickSeatTable('${t.id}')">Seat Guests Now</button>`}
-      ${amt > 0 ? `<button type="button" class="btn btn-danger btn-sm" onclick="quickFreeTable('${t.id}')">Free / Clear Table</button>` : `<button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteTable('${t.id}')">Delete Table</button>`}
+      <button type="button" class="btn btn-ghost btn-sm" onclick="quickFreeTable('${t.id}')">Free / Clear Table</button>
+      <button type="button" class="btn btn-danger btn-sm" style="grid-column:1/-1;" onclick="confirmDeleteTable('${t.id}')">Delete Table</button>
     </div>
     <div style="border-top:1px solid var(--line); padding-top:12px; margin-top:8px;">
       <div style="font-size:12.5px; font-weight:800; margin-bottom:8px;">Reserve This Table</div>
@@ -764,18 +774,58 @@ function quickSeatTable(id) {
 
 function quickFreeTable(id) {
   const t = state.tables.find(x => x.id === id);
-  if (t) { t.status = "free"; t.guests = 0; t.since = null; t.reservedFor = ""; saveState("free"); }
-  closeModal("tableModal"); showToast(`${id} is now Free`); render();
+  if (!t) return;
+  const runningKots = state.kots.filter(k => k.tableId === id && k.status !== "billed" && k.status !== "cancelled");
+  const amt = getTableTotal(id);
+  const doClear = () => {
+    runningKots.forEach(k => {
+      if (typeof restoreRecipeForItems === "function") restoreRecipeForItems(k.items || []);
+      k.status = "cancelled";
+      state.cancelledCount = Number(state.cancelledCount || 0) + 1;
+    });
+    t.status = "free"; t.guests = 0; t.since = null; t.reservedFor = "";
+    saveState("free");
+    showToast(`${id} cleared & set to Free`);
+    render();
+  };
+  closeModal("tableModal");
+  if (runningKots.length > 0) {
+    showConfirmModal({
+      title: `Free & Clear Table ${id}?`,
+      message: `This will clear ${runningKots.length} running KOT(s) worth ${formatINR(amt)}, restore recipe stock, and mark ${id} as Free.`,
+      confirmLabel: "Clear Table",
+      danger: true,
+      onConfirm: doClear
+    });
+  } else {
+    doClear();
+  }
 }
 
 function confirmDeleteTable(id) {
+  const runningKots = state.kots.filter(k => k.tableId === id && k.status !== "billed" && k.status !== "cancelled");
+  const amt = getTableTotal(id);
   closeModal("tableModal");
   showConfirmModal({
     title: `Delete Table ${id}?`,
-    message: "Only empty tables with no running orders can be deleted.",
+    message: runningKots.length > 0
+      ? `Table ${id} has ${runningKots.length} active KOT(s) (${formatINR(amt)}). Deleting it will cancel those KOTs, restore recipe stock, and permanently remove the table.`
+      : `Are you sure you want to permanently remove Table ${id} from your floor map?`,
     confirmLabel: "Delete Table",
     danger: true,
-    onConfirm: () => { state.tables = state.tables.filter(t => t.id !== id); saveState("table_del"); showToast(`Deleted table ${id}`); render(); }
+    onConfirm: () => {
+      runningKots.forEach(k => {
+        if (typeof restoreRecipeForItems === "function") restoreRecipeForItems(k.items || []);
+        k.status = "cancelled";
+        state.cancelledCount = Number(state.cancelledCount || 0) + 1;
+      });
+      state.tables = state.tables.filter(t => t.id !== id);
+      if (selectedTableId === id) selectedTableId = state.tables[0]?.id || "";
+      if (billingTableId === id) billingTableId = "";
+      saveState("table_del");
+      showToast(`Deleted table ${id}`);
+      render();
+    }
   });
 }
 
@@ -799,18 +849,144 @@ function transferTableKots(fromId) {
   saveState("transfer"); closeModal("tableModal"); showToast(`Moved KOTs from ${fromId} → ${toId}`); render();
 }
 
+function copyTextSafe(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => showToast("Guest menu link copied!")).catch(() => fallbackCopyText(text));
+  } else {
+    fallbackCopyText(text);
+  }
+}
+
+function fallbackCopyText(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    document.execCommand("copy");
+    showToast("Guest menu link copied!");
+  } catch (e) {
+    showToast("Could not auto-copy — select the link manually.");
+  }
+  ta.remove();
+}
+
+function saveQrPublicUrl(tableId) {
+  const inp = document.getElementById("qrPublicBaseInput");
+  if (!inp) return;
+  let val = inp.value.trim();
+  if (val && !/^https?:\/\//i.test(val)) {
+    showToast("Enter a valid http:// or https:// website URL");
+    return;
+  }
+  state.restaurant.publicUrl = val;
+  saveState("settings");
+  openTableQR(tableId);
+  showToast(val ? "QR updated for live public URL!" : "Reverted to current browser URL");
+}
+
+function downloadTableQRPNG(tableId, url) {
+  let svgStr = "";
+  try {
+    svgStr = BundalQR.renderSVG(url, 640, "#15171A", "#FFFFFF");
+  } catch (e) {
+    showToast("Link is too long for QR (max 134 chars). Shorten the public URL.");
+    return;
+  }
+  const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 760;
+    canvas.height = 920;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#FFF8EF";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = "#F0DACB";
+    ctx.lineWidth = 4;
+    ctx.fillRect(36, 36, 688, 848);
+    ctx.strokeRect(36, 36, 688, 848);
+    ctx.fillStyle = "#E84B35";
+    ctx.fillRect(36, 36, 688, 16);
+    ctx.fillStyle = "#252525";
+    ctx.textAlign = "center";
+    ctx.font = "bold 36px system-ui, -apple-system, sans-serif";
+    ctx.fillText(state.restaurant.name || "Restaurant", 380, 110);
+    ctx.fillStyle = "#E84B35";
+    ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`TABLE ${tableId} · DIGITAL MENU`, 380, 156);
+    ctx.drawImage(img, 100, 190, 560, 560);
+    ctx.fillStyle = "#252525";
+    ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Scan to View Menu & Order", 380, 804);
+    ctx.fillStyle = "#5A524C";
+    ctx.font = "18px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Instant kitchen sync · No app download needed", 380, 840);
+    URL.revokeObjectURL(blobUrl);
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `Table-${tableId}-QR.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(`Downloaded Table-${tableId}-QR.png!`);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(blobUrl);
+    showToast("Could not generate PNG. Try again.");
+  };
+  img.src = blobUrl;
+}
+
+function openGuestMenuPreview(tableId) {
+  closeModal("qrModal");
+  const localUrl = `${window.location.href.split("#")[0]}#guest?table=${encodeURIComponent(tableId)}`;
+  window.open(localUrl, "_blank") || (location.hash = `#guest?table=${encodeURIComponent(tableId)}`);
+}
+
 function openTableQR(tableId) {
   const url = buildGuestURL(tableId);
   const isLocalFile = url.startsWith("file:");
   let qrSvg = "";
-  try { qrSvg = BundalQR.renderSVG(url, 200); } catch (e) { qrSvg = BundalQR.renderSVG(`#guest?table=${tableId}`, 200); }
+  let qrTooLong = false;
+  try {
+    qrSvg = BundalQR.renderSVG(url, 220, "#15171A", "#FFFFFF");
+  } catch (e) {
+    qrTooLong = true;
+    qrSvg = BundalQR.renderSVG(`#guest?table=${encodeURIComponent(tableId)}`, 220, "#15171A", "#FFFFFF");
+  }
+  const safeUrlAttr = escapeHtml(url);
+  const jsUrl = JSON.stringify(url).replace(/"/g, "&quot;");
+  const statusChip = qrTooLong
+    ? `<span class="chip chip-occupied">URL too long — shorten below (max 134 chars)</span>`
+    : isLocalFile
+      ? `<span class="chip chip-reserved">Local file:// preview — add live URL below for phones</span>`
+      : `<span class="chip chip-free">Real scannable QR ready for guests</span>`;
   document.getElementById("qrModalContent").innerHTML = `
-    <div class="card-header" style="margin-bottom:6px;"><h3 class="card-title">Table ${escapeHtml(tableId)} Self-Order QR</h3><button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('qrModal')">Close</button></div>
-    <p class="card-sub" style="margin-bottom:8px;">${isLocalFile ? "Tip: Deploy free to Netlify Drop / GitHub Pages so phones can scan directly — click Open Guest Screen below to preview locally!" : "Real scannable QR! Guests scan on their phone to fire KOTs live."}</p>
-    <div class="qr-frame">${qrSvg}<span style="font-size:11px; font-weight:700; margin-top:6px; color:var(--mute);">${escapeHtml(state.restaurant.name)} · ${escapeHtml(tableId)}</span></div>
-    <div style="display:flex; gap:8px; justify-content:center; margin-top:12px;">
-      <button type="button" class="btn btn-accent btn-sm" onclick="window.open('${url.replace(/'/g, "\\'")}', '_blank')">Open Guest Screen ↗</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard?.writeText('${url.replace(/'/g, "\\'")}'); showToast('Guest URL copied!')">Copy Link</button>
+    <div class="card-header" style="margin-bottom:8px;">
+      <h3 class="card-title">Table ${escapeHtml(tableId)} Self-Order QR</h3>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('qrModal')">Close</button>
+    </div>
+    <div style="margin-bottom:10px;">${statusChip}</div>
+    <div class="qr-frame" style="margin:0 auto;">${qrSvg}<span style="font-size:11.5px; font-weight:800; margin-top:6px; color:#252525;">${escapeHtml(state.restaurant.name)} · Table ${escapeHtml(tableId)}</span><span style="font-size:10px; font-weight:600; color:#5A524C;">Scan to view menu &amp; order</span></div>
+    <div style="font-size:11px; color:var(--mute); word-break:break-all; margin-top:10px; padding:7px 10px; background:var(--surface); border-radius:10px; border:1px solid var(--line);">${safeUrlAttr}</div>
+    <div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px;">
+      <button type="button" class="btn btn-accent btn-sm" onclick="downloadTableQRPNG('${escapeHtml(tableId)}', ${jsUrl})">Download PNG</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openGuestMenuPreview('${escapeHtml(tableId)}')">Open Guest Menu ↗</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="copyTextSafe(${jsUrl})">Copy Link</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">Print Standee</button>
+    </div>
+    <div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px; text-align:left;">
+      <label for="qrPublicBaseInput" style="display:block; font-size:11.5px; font-weight:700; color:var(--mute); margin-bottom:5px;">Live Public URL (for phone camera scanning)</label>
+      <div style="display:flex; gap:6px;">
+        <input class="input" id="qrPublicBaseInput" style="height:36px; font-size:12.5px;" value="${escapeHtml(state.restaurant.publicUrl || "")}" placeholder="https://your-site.netlify.app/" />
+        <button type="button" class="btn btn-ghost btn-sm" onclick="saveQrPublicUrl('${escapeHtml(tableId)}')">Update QR</button>
+      </div>
     </div>
   `;
   openModal("qrModal");
@@ -862,14 +1038,22 @@ function renderOrders() {
             const oos = !inCart && !avail.available;
             return `
               <div class="menu-item-card ${oos ? "out-of-stock" : ""}">
-                ${m.photo ? `<img class="dish-thumb" src="${escapeHtml(m.photo)}" alt="${escapeHtml(m.name)}" />` : ""}
-                <div class="menu-item-head"><div class="menu-item-name"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div></div>
-                <div class="menu-item-cat">${m.category} · ${m.prepMin} min · ${oos ? `<strong style="color:var(--red);">OUT (${escapeHtml(avail.missing[0])})</strong>` : `${avail.maxPlates} left`}</div>
-                <div class="menu-item-foot">
-                  <span class="price">${formatINR(m.price)}</span>
-                  <button type="button" class="btn ${oos ? "btn-ghost" : inCart ? "btn-accent" : "btn-primary"} btn-sm" ${!avail.available ? "disabled" : ""} onclick="addToCart('${m.id}')">
-                    ${oos ? "86'd" : inCart ? (avail.available ? `Add (${inCart.qty})` : `Max (${inCart.qty})`) : "+ Add"}
-                  </button>
+                <div class="dish-media">
+                  <img class="dish-thumb ${m.photo ? "" : "is-placeholder"}" loading="lazy" src="${escapeHtml(m.photo || BUNDALS_ASSETS.icons.menu)}" alt="${escapeHtml(m.name)}" onerror="this.onerror=null;this.src='./bundals.com-assets/images/image-52.svg';this.classList.add('is-placeholder');" />
+                  <div class="dish-media-badges">
+                    <span class="dish-type-pill"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${m.veg ? "Veg" : "Non-Veg"}</span>
+                    <span class="dish-prep-pill">${m.prepMin}m</span>
+                  </div>
+                </div>
+                <div class="menu-item-body">
+                  <div class="menu-item-head"><div class="menu-item-name">${escapeHtml(m.name)}</div></div>
+                  <div class="menu-item-cat">${m.category} · ${oos ? `<strong style="color:var(--red);">OUT (${escapeHtml(avail.missing[0])})</strong>` : `${avail.maxPlates} left`}</div>
+                  <div class="menu-item-foot">
+                    <span class="price">${formatINR(m.price)}</span>
+                    <button type="button" class="btn ${oos ? "btn-ghost" : inCart ? "btn-accent" : "btn-primary"} btn-sm" ${!avail.available ? "disabled" : ""} onclick="addToCart('${m.id}')">
+                      ${oos ? "86'd" : inCart ? (avail.available ? `Add (${inCart.qty})` : `Max (${inCart.qty})`) : "+ Add"}
+                    </button>
+                  </div>
                 </div>
               </div>
             `;
@@ -1132,7 +1316,7 @@ function renderMenu() {
               const recipe = getItemRecipe(m);
               return `
                 <tr>
-                  <td><div style="display:flex; align-items:center; gap:8px; font-weight:700;"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div></td>
+                  <td><div style="display:flex; align-items:center; gap:10px; font-weight:700;"><img class="menu-table-thumb ${m.photo ? "" : "is-placeholder"}" loading="lazy" src="${escapeHtml(m.photo || BUNDALS_ASSETS.icons.menu)}" alt="" onerror="this.onerror=null;this.src='./bundals.com-assets/images/image-52.svg';this.classList.add('is-placeholder');" /><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div></td>
                   <td><span class="chip chip-neutral">${m.category}</span></td>
                   <td><div class="recipe-tags">${recipe.map(r => { const s = state.stock.find(st => st.id === r.stockId); return s ? `<span class="recipe-tag">${escapeHtml(s.name.split(" ")[0])} ${r.qty}${s.unit}</span>` : ""; }).join("")}</div></td>
                   <td><strong>${formatINR(m.price)}</strong></td>
@@ -1167,6 +1351,110 @@ function editMenuItem(id) {
   document.getElementById("menuCostInput").value = m.cost;
   document.getElementById("menuPrepInput").value = m.prepMin;
   document.getElementById("menuPhotoInput").value = m.photo || "";
+  updateMenuPhotoPreview(m.photo || "");
+}
+
+function slugifyDishFile(name) {
+  const clean = String(name || "dish").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return clean || "dish";
+}
+
+function updateMenuPhotoPreview(val) {
+  const url = String(val || "").trim();
+  const preview = document.getElementById("menuPhotoPreview");
+  const clearBtn = document.getElementById("menuPhotoClearBtn");
+  const dlBtn = document.getElementById("menuPhotoDownloadBtn");
+  if (!preview) return;
+  if (url) {
+    preview.onerror = () => {
+      preview.onerror = null;
+      preview.src = BUNDALS_ASSETS.icons.menu;
+      preview.classList.add("is-empty");
+    };
+    preview.src = url;
+    preview.classList.remove("is-empty");
+  } else {
+    preview.onerror = null;
+    preview.src = BUNDALS_ASSETS.icons.menu;
+    preview.classList.add("is-empty");
+  }
+  if (clearBtn) clearBtn.classList.toggle("hidden", !url);
+  if (dlBtn) dlBtn.classList.toggle("hidden", !url.startsWith("data:image/"));
+  const hint = document.getElementById("menuPhotoHint");
+  if (hint && !url.startsWith("data:image/")) {
+    hint.innerHTML = `Local uploads auto-resize &amp; save instantly here. For live site deployment, drop the file in <code>menu-images/</code> and use <code>./menu-images/name.jpg</code>.`;
+  }
+}
+
+function onMenuPhotoPicked(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/") && !/\.(jpe?g|png|webp|gif|avif)$/i.test(file.name)) {
+    showToast("Please select a valid image (JPG, JPEG, PNG, WebP, GIF, or AVIF).");
+    e.target.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 800;
+      const maxH = 600;
+      let { width, height } = img;
+      const scale = Math.min(1, maxW / width, maxH / height);
+      width = Math.max(1, Math.round(width * scale));
+      height = Math.max(1, Math.round(height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+      const photoInp = document.getElementById("menuPhotoInput");
+      if (photoInp) photoInp.value = dataUrl;
+      updateMenuPhotoPreview(dataUrl);
+      const slug = slugifyDishFile(document.getElementById("menuNameInput")?.value || file.name.replace(/\.[^.]+$/, ""));
+      const hint = document.getElementById("menuPhotoHint");
+      if (hint) {
+        hint.innerHTML = `Ready! Click <strong>Save to menu-images/</strong> to download <code>${escapeHtml(slug)}.jpg</code>, drop it in <code>menu-images/</code>, and set path to <code>./menu-images/${escapeHtml(slug)}.jpg</code> for live deployment.`;
+      }
+      showToast(`Loaded ${file.name} (resized for fast loading)`);
+    };
+    img.onerror = () => {
+      showToast("Could not read that image file. Try another JPG/PNG/WebP.");
+      e.target.value = "";
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function downloadMenuPhotoForFolder() {
+  const val = document.getElementById("menuPhotoInput")?.value || "";
+  if (!val.startsWith("data:image/")) return;
+  const slug = slugifyDishFile(document.getElementById("menuNameInput")?.value || "dish");
+  const filename = `${slug}.jpg`;
+  const a = document.createElement("a");
+  a.href = val;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast(`Downloaded ${filename} — move it into menu-images/ for live hosting!`);
+}
+
+function clearMenuPhoto() {
+  const photoInp = document.getElementById("menuPhotoInput");
+  const fileInp = document.getElementById("menuPhotoFileInput");
+  if (photoInp) photoInp.value = "";
+  if (fileInp) fileInp.value = "";
+  updateMenuPhotoPreview("");
+  const hint = document.getElementById("menuPhotoHint");
+  if (hint) {
+    hint.innerHTML = `Local uploads auto-resize &amp; save instantly here. For live site deployment, drop the file in <code>menu-images/</code> and use <code>./menu-images/name.jpg</code>.`;
+  }
 }
 
 function deleteMenuItem(id) {
@@ -1966,40 +2254,7 @@ async function askQuickAI(text) {
 }
 
 // =====================================================================
-// 11. BRAND, TECH & ARCHITECTURE ("Why we built it this way")
-// =====================================================================
-function renderEcosystem() {
-  const groupNames = Object.keys(BUNDALS_ASSETS.iconGroups);
-  const range = BUNDALS_ASSETS.iconGroups[iconGroupFilter] || BUNDALS_ASSETS.iconGroups[groupNames[0]];
-  const iconItems = [];
-  for (let i = range.start; i <= range.end; i++) iconItems.push(i);
-  return `
-    <div class="module-banner warm">
-      <div class="module-banner-left"><img class="module-mascot" src="${BUNDALS_ASSETS.mascotClean}" alt="Bundals mascot" /><div><h2 class="module-banner-title">Why We Built It This Way — Modular Architecture</h2><p class="module-banner-sub">Clean 7-file modular frontend (<code>qr.js</code>, <code>data.js</code>, <code>js/store.js</code>, <code>js/media.js</code>, <code>js/gemini.js</code>, <code>js/commands.js</code>, <code>app.js</code>) — works over <code>file://</code> AND hosted HTTPS with zero build step.</p></div></div>
-      <button type="button" class="btn btn-accent btn-sm" onclick="openSecondScreen('kitchen')">Live 2-Screen Demo ↗</button>
-    </div>
-    <div class="card" style="margin-bottom:18px;">
-      <div class="card-header" style="margin-bottom:12px;"><div><h3 class="card-title">Architecture, APIs &amp; Honest Engineering Trade-Offs</h3><p class="card-sub">Ready for Bundals judge code review</p></div><span class="chip chip-free">₹0 Total Cost</span></div>
-      <div class="arch-grid">
-        <div class="arch-card"><strong>Google AI Studio (js/gemini.js)</strong><span>Live Gemini 2.5 Flash copilot, real multimodal Bill Photo OCR, Test Key button, and Hinglish Ctrl+K fallback.</span></div>
-        <div class="arch-card"><strong>BroadcastChannel + Counters</strong><span>Same-device multi-tab real-time sync with monotonic KOT/Invoice IDs; swappable to Firebase/Supabase for multi-device.</span></div>
-        <div class="arch-card"><strong>Recipes &amp; 86'd Guards</strong><span>Multi-ingredient deduction on send, automatic stock restore + Undo toast on cancel, and real-time POS/QR blocking.</span></div>
-        <div class="arch-card"><strong>ISO/IEC 18004 QR (qr.js)</strong><span>Offline Reed-Solomon QR SVG generator for scannable UPI payments and Table Self-Order menus (host free for phone scans).</span></div>
-        <div class="arch-card"><strong>Open-Meteo + TheMealDB</strong><span>Free, no-key weather upsell engine and dish photo auto-fill — both degrade gracefully offline.</span></div>
-        <div class="arch-card"><strong>PWA + Accessibility</strong><span>Installable via <code>manifest.json</code>, role-filtered sidebar, ARIA roles/labels, custom modals, and daily Z-Report.</span></div>
-      </div>
-    </div>
-    <div class="showcase-grid">
-      <div class="card"><div class="card-header" style="margin-bottom:10px;"><div><h3 class="card-title">Official Brand Film (hero-v4-1080.mp4)</h3><p class="card-sub">Plays offline from bundals.com-assets/</p></div></div><div class="showcase-media" style="aspect-ratio:16/9;"><video controls playsinline preload="metadata" poster="${BUNDALS_ASSETS.heroPoster}"><source src="${BUNDALS_ASSETS.heroVideo}" type="video/mp4" /></video></div><div class="payment-split-row" style="margin-top:14px; margin-bottom:0;"><div class="split-card"><strong>4 Fonts</strong><span>Local WOFF2</span></div><div class="split-card"><strong>348 Icons</strong><span>64×64 SVG</span></div><div class="split-card"><strong>16 Cast</strong><span>Plushie WebPs</span></div></div></div>
-      <div style="display:flex; flex-direction:column; gap:14px;"><div class="card" style="padding:14px;"><div style="font-size:12.5px; font-weight:800; margin-bottom:8px;">One-Box Orbital Card</div><div class="showcase-media"><img src="${BUNDALS_ASSETS.oneBoxCard}" alt="Bundals One Box" /></div></div><div class="card" style="padding:14px;"><div style="font-size:12.5px; font-weight:800; margin-bottom:8px;">Official OG Card</div><div class="showcase-media"><img src="${BUNDALS_ASSETS.ogCard}" alt="Bundals OG Card" /></div></div></div>
-    </div>
-    <div class="card" style="margin-bottom:18px;"><div class="card-header"><h3 class="card-title">Full Plushie Cast (16 characters)</h3></div><div class="plush-cast-grid">${BUNDALS_ASSETS.plushCast.map(p => `<div class="plush-card"><img src="./bundals.com-assets/images/${p.file}" alt="${p.name}" /><strong>${p.name}</strong><span>${p.role}</span><span class="chip chip-neutral" style="margin-top:6px; font-size:10px;">${p.activeIn}</span></div>`).join("")}</div></div>
-    <div class="card"><div class="card-header"><h3 class="card-title">Gradient SVG Icon Library Explorer</h3></div><div class="filter-row">${groupNames.map(g => `<button type="button" class="pill-tab ${iconGroupFilter === g ? "active" : ""}" onclick="iconGroupFilter='${g}'; render();">${g}</button>`).join("")}</div><div class="icon-explorer-grid">${iconItems.map(n => `<div class="icon-tile"><img src="./bundals.com-assets/images/image-${n}.svg" alt="icon-${n}" /><span>#${n}</span></div>`).join("")}</div></div>
-  `;
-}
-
-// =====================================================================
-// 12. GUEST SELF-ORDER QR MODE (#guest?table=T4)
+// 11. GUEST SELF-ORDER QR MODE (#guest?table=T4)
 // =====================================================================
 function renderGuestMode() {
   document.getElementById("staffShell").classList.add("hidden");
@@ -2025,7 +2280,7 @@ function renderGuestMode() {
         const inCart = guestCart.find(c => c.menuId === m.id);
         const avail = getDishAvailability(m, inCart ? inCart.qty : 0);
         const oos = !inCart && !avail.available;
-        return `<div class="card" style="padding:13px 15px; display:flex; align-items:center; justify-content:space-between; gap:12px; ${oos ? "opacity:.6;" : ""}"><div><div class="menu-item-name"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div><div class="menu-item-cat">${m.category} · ${m.prepMin} min · <strong>${formatINR(m.price)}</strong>${oos ? ` · <span style="color:var(--red); font-weight:800;">SOLD OUT</span>` : ""}</div></div>${inCart ? `<div class="qty-ctrl"><button type="button" class="qty-btn" onclick="guestUpdateQty('${m.id}', -1)">−</button><span style="min-width:18px; text-align:center; font-weight:800;">${inCart.qty}</span><button type="button" class="qty-btn" onclick="guestUpdateQty('${m.id}', 1)" ${!avail.available ? "disabled" : ""}>+</button></div>` : `<button type="button" class="btn ${oos ? "btn-ghost" : "btn-primary"} btn-sm" ${oos ? "disabled" : ""} onclick="guestAdd('${m.id}')">${oos ? "Sold Out" : "+ Add"}</button>`}</div>`;
+        return `<div class="card guest-dish-card" style="${oos ? "opacity:.6;" : ""}"><div class="guest-dish-left"><img class="guest-dish-thumb ${m.photo ? "" : "is-placeholder"}" loading="lazy" src="${escapeHtml(m.photo || BUNDALS_ASSETS.icons.menu)}" alt="${escapeHtml(m.name)}" onerror="this.onerror=null;this.src='./bundals.com-assets/images/image-52.svg';this.classList.add('is-placeholder');" /><div style="min-width:0;"><div class="menu-item-name"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div><div class="menu-item-cat">${m.category} · ${m.prepMin} min · <strong>${formatINR(m.price)}</strong>${oos ? ` · <span style="color:var(--red); font-weight:800;">SOLD OUT</span>` : ""}</div></div></div>${inCart ? `<div class="qty-ctrl"><button type="button" class="qty-btn" onclick="guestUpdateQty('${m.id}', -1)">−</button><span style="min-width:18px; text-align:center; font-weight:800;">${inCart.qty}</span><button type="button" class="qty-btn" onclick="guestUpdateQty('${m.id}', 1)" ${!avail.available ? "disabled" : ""}>+</button></div>` : `<button type="button" class="btn ${oos ? "btn-ghost" : "btn-accent"} btn-sm" ${oos ? "disabled" : ""} onclick="guestAdd('${m.id}')">${oos ? "Sold Out" : "+ Add"}</button>`}</div>`;
       }).join("")}
     </div>
     ${count > 0 ? `<div class="guest-cart-bar"><div><strong>${count} items</strong> · ${formatINR(total * 1.05)} incl. GST</div><button type="button" class="btn btn-accent btn-sm" onclick="placeGuestOrder()">Send to Kitchen →</button></div>` : ""}
@@ -2143,7 +2398,7 @@ function handleRouteFromHash() {
     renderGuestMode(); return;
   }
   guestModeTable = null;
-  const VALID_VIEWS = ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai", "ecosystem"];
+  const VALID_VIEWS = ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai"];
   const authRole = getAuthRole();
   if (authRole) {
     currentRole = authRole;

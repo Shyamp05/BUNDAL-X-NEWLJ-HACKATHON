@@ -147,7 +147,8 @@ const SEED_DATA = {
     gstin: "24AABCS1429B1Z5",
     phone: "919825011223",
     upiId: "spiceroute@upi",
-    taxRate: 0.05
+    taxRate: 0.05,
+    publicUrl: ""
   },
   tables: [
     { id: "T1", name: "T1", seats: 2, zone: "AC Hall", status: "free", guests: 0, since: null, reservedFor: "" },
@@ -162,22 +163,22 @@ const SEED_DATA = {
     { id: "T10", name: "T10", seats: 2, zone: "Rooftop", status: "free", guests: 0, since: null, reservedFor: "" }
   ],
   menu: [
-    { id: "M1", name: "Paneer Tikka", category: "Starters", price: 240, cost: 92, veg: true, prepMin: 12, stockKey: "S1", stockUse: 0.25, recipe: [{ stockId: "S1", qty: 0.2 }, { stockId: "S5", qty: 0.1 }, { stockId: "S8", qty: 0.05 }], photo: "" },
-    { id: "M2", name: "Crispy Corn Chilly", category: "Starters", price: 190, cost: 64, veg: true, prepMin: 10, stockKey: "S6", stockUse: 0.2, recipe: [{ stockId: "S6", qty: 0.2 }, { stockId: "S5", qty: 0.08 }], photo: "" },
-    { id: "M3", name: "Hara Bhara Kabab", category: "Starters", price: 210, cost: 72, veg: true, prepMin: 11, stockKey: "S5", stockUse: 0.2, recipe: [{ stockId: "S5", qty: 0.2 }, { stockId: "S1", qty: 0.05 }], photo: "" },
-    { id: "M4", name: "Chicken Malai Tikka", category: "Starters", price: 290, cost: 118, veg: false, prepMin: 14, stockKey: "S7", stockUse: 0.25, recipe: [{ stockId: "S7", qty: 0.25 }, { stockId: "S8", qty: 0.08 }], photo: "" },
-    { id: "M5", name: "Butter Paneer Masala", category: "Mains", price: 280, cost: 105, veg: true, prepMin: 15, stockKey: "S1", stockUse: 0.25, recipe: [{ stockId: "S1", qty: 0.22 }, { stockId: "S2", qty: 0.08 }, { stockId: "S8", qty: 0.08 }], photo: "" },
-    { id: "M6", name: "Dal Makhani", category: "Mains", price: 230, cost: 74, veg: true, prepMin: 12, stockKey: "S2", stockUse: 0.25, recipe: [{ stockId: "S2", qty: 0.25 }, { stockId: "S8", qty: 0.06 }], photo: "" },
-    { id: "M7", name: "Veg Hyderabadi Biryani", category: "Mains", price: 260, cost: 88, veg: true, prepMin: 16, stockKey: "S3", stockUse: 0.3, recipe: [{ stockId: "S3", qty: 0.28 }, { stockId: "S5", qty: 0.12 }, { stockId: "S8", qty: 0.06 }], photo: "" },
-    { id: "M8", name: "Chicken Dum Biryani", category: "Mains", price: 320, cost: 128, veg: false, prepMin: 18, stockKey: "S7", stockUse: 0.3, recipe: [{ stockId: "S7", qty: 0.25 }, { stockId: "S3", qty: 0.25 }, { stockId: "S8", qty: 0.05 }], photo: "" },
-    { id: "M9", name: "Butter Naan", category: "Breads", price: 55, cost: 14, veg: true, prepMin: 5, stockKey: "S4", stockUse: 0.15, recipe: [{ stockId: "S4", qty: 0.14 }, { stockId: "S8", qty: 0.02 }], photo: "" },
-    { id: "M10", name: "Garlic Naan", category: "Breads", price: 70, cost: 18, veg: true, prepMin: 6, stockKey: "S4", stockUse: 0.15, recipe: [{ stockId: "S4", qty: 0.14 }, { stockId: "S5", qty: 0.02 }], photo: "" },
-    { id: "M11", name: "Tandoori Roti", category: "Breads", price: 35, cost: 9, veg: true, prepMin: 4, stockKey: "S4", stockUse: 0.12, recipe: [{ stockId: "S4", qty: 0.12 }], photo: "" },
-    { id: "M12", name: "Masala Chaas", category: "Drinks", price: 65, cost: 16, veg: true, prepMin: 3, stockKey: "S8", stockUse: 0.25, recipe: [{ stockId: "S8", qty: 0.22 }], photo: "" },
-    { id: "M13", name: "Fresh Lime Soda", category: "Drinks", price: 80, cost: 18, veg: true, prepMin: 3, stockKey: "S9", stockUse: 0.1, recipe: [{ stockId: "S9", qty: 0.1 }], photo: "" },
-    { id: "M14", name: "Cold Coffee", category: "Drinks", price: 130, cost: 34, veg: true, prepMin: 5, stockKey: "S8", stockUse: 0.25, recipe: [{ stockId: "S8", qty: 0.25 }], photo: "" },
-    { id: "M15", name: "Gulab Jamun (2 pcs)", category: "Desserts", price: 110, cost: 32, veg: true, prepMin: 4, stockKey: "S10", stockUse: 0.15, recipe: [{ stockId: "S10", qty: 0.15 }], photo: "" },
-    { id: "M16", name: "Sizzling Brownie", category: "Desserts", price: 190, cost: 58, veg: true, prepMin: 7, stockKey: "S10", stockUse: 0.2, recipe: [{ stockId: "S10", qty: 0.2 }, { stockId: "S8", qty: 0.05 }], photo: "" }
+    { id: "M1", name: "Paneer Tikka", category: "Starters", price: 240, cost: 92, veg: true, prepMin: 12, stockKey: "S1", stockUse: 0.25, recipe: [{ stockId: "S1", qty: 0.2 }, { stockId: "S5", qty: 0.1 }, { stockId: "S8", qty: 0.05 }], photo: "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?w=800&auto=format&fit=crop&q=80" },
+    { id: "M2", name: "Crispy Corn Chilly", category: "Starters", price: 190, cost: 64, veg: true, prepMin: 10, stockKey: "S6", stockUse: 0.2, recipe: [{ stockId: "S6", qty: 0.2 }, { stockId: "S5", qty: 0.08 }], photo: "./menu-images/crispy-corn-chilly.jpg" },
+    { id: "M3", name: "Hara Bhara Kabab", category: "Starters", price: 210, cost: 72, veg: true, prepMin: 11, stockKey: "S5", stockUse: 0.2, recipe: [{ stockId: "S5", qty: 0.2 }, { stockId: "S1", qty: 0.05 }], photo: "./menu-images/hara-bhara-kabab.jpg" },
+    { id: "M4", name: "Chicken Malai Tikka", category: "Starters", price: 290, cost: 118, veg: false, prepMin: 14, stockKey: "S7", stockUse: 0.25, recipe: [{ stockId: "S7", qty: 0.25 }, { stockId: "S8", qty: 0.08 }], photo: "https://images.unsplash.com/photo-1532550907401-a500c9a57435?w=800&auto=format&fit=crop&q=80" },
+    { id: "M5", name: "Butter Paneer Masala", category: "Mains", price: 280, cost: 105, veg: true, prepMin: 15, stockKey: "S1", stockUse: 0.25, recipe: [{ stockId: "S1", qty: 0.22 }, { stockId: "S2", qty: 0.08 }, { stockId: "S8", qty: 0.08 }], photo: "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=800&auto=format&fit=crop&q=80" },
+    { id: "M6", name: "Dal Makhani", category: "Mains", price: 230, cost: 74, veg: true, prepMin: 12, stockKey: "S2", stockUse: 0.25, recipe: [{ stockId: "S2", qty: 0.25 }, { stockId: "S8", qty: 0.06 }], photo: "https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=800&auto=format&fit=crop&q=80" },
+    { id: "M7", name: "Veg Hyderabadi Biryani", category: "Mains", price: 260, cost: 88, veg: true, prepMin: 16, stockKey: "S3", stockUse: 0.3, recipe: [{ stockId: "S3", qty: 0.28 }, { stockId: "S5", qty: 0.12 }, { stockId: "S8", qty: 0.06 }], photo: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=800&auto=format&fit=crop&q=80" },
+    { id: "M8", name: "Chicken Dum Biryani", category: "Mains", price: 320, cost: 128, veg: false, prepMin: 18, stockKey: "S7", stockUse: 0.3, recipe: [{ stockId: "S7", qty: 0.25 }, { stockId: "S3", qty: 0.25 }, { stockId: "S8", qty: 0.05 }], photo: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=800&auto=format&fit=crop&q=80" },
+    { id: "M9", name: "Butter Naan", category: "Breads", price: 55, cost: 14, veg: true, prepMin: 5, stockKey: "S4", stockUse: 0.15, recipe: [{ stockId: "S4", qty: 0.14 }, { stockId: "S8", qty: 0.02 }], photo: "./menu-images/butter-naan.jpg" },
+    { id: "M10", name: "Garlic Naan", category: "Breads", price: 70, cost: 18, veg: true, prepMin: 6, stockKey: "S4", stockUse: 0.15, recipe: [{ stockId: "S4", qty: 0.14 }, { stockId: "S5", qty: 0.02 }], photo: "./menu-images/garlic-naan.jpg" },
+    { id: "M11", name: "Tandoori Roti", category: "Breads", price: 35, cost: 9, veg: true, prepMin: 4, stockKey: "S4", stockUse: 0.12, recipe: [{ stockId: "S4", qty: 0.12 }], photo: "./menu-images/tandoori-roti.jpg" },
+    { id: "M12", name: "Masala Chaas", category: "Drinks", price: 65, cost: 16, veg: true, prepMin: 3, stockKey: "S8", stockUse: 0.25, recipe: [{ stockId: "S8", qty: 0.22 }], photo: "./menu-images/masala-chaas.jpg" },
+    { id: "M13", name: "Fresh Lime Soda", category: "Drinks", price: 80, cost: 18, veg: true, prepMin: 3, stockKey: "S9", stockUse: 0.1, recipe: [{ stockId: "S9", qty: 0.1 }], photo: "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=800&auto=format&fit=crop&q=80" },
+    { id: "M14", name: "Cold Coffee", category: "Drinks", price: 130, cost: 34, veg: true, prepMin: 5, stockKey: "S8", stockUse: 0.25, recipe: [{ stockId: "S8", qty: 0.25 }], photo: "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=800&auto=format&fit=crop&q=80" },
+    { id: "M15", name: "Gulab Jamun (2 pcs)", category: "Desserts", price: 110, cost: 32, veg: true, prepMin: 4, stockKey: "S10", stockUse: 0.15, recipe: [{ stockId: "S10", qty: 0.15 }], photo: "./menu-images/gulab-jamun.jpg" },
+    { id: "M16", name: "Sizzling Brownie", category: "Desserts", price: 190, cost: 58, veg: true, prepMin: 7, stockKey: "S10", stockUse: 0.2, recipe: [{ stockId: "S10", qty: 0.2 }, { stockId: "S8", qty: 0.05 }], photo: "https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=800&auto=format&fit=crop&q=80" }
   ],
   stock: [
     { id: "S1", name: "Paneer (Fresh)", unit: "kg", qty: 3.4, minQty: 4.0, unitCost: 340, supplier: "Amul Dairy", phone: "919825010101" },

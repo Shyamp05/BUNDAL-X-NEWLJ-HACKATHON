@@ -303,7 +303,7 @@
   function renderQRSVG(text, px = 180, fg = "#15171A", bg = "#FFFFFF") {
     const mat = encode(text);
     const n = mat.length;
-    const quiet = 3;
+    const quiet = 4;
     const view = n + quiet * 2;
     let rects = "";
     for (let r = 0; r < n; r++) {

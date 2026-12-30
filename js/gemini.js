@@ -206,6 +206,7 @@ async function fetchDishFromMealDB() {
       return;
     }
     document.getElementById("menuPhotoInput").value = meal.strMealThumb || "";
+    if (typeof updateMenuPhotoPreview === "function") updateMenuPhotoPreview(meal.strMealThumb || "");
     if (/dessert|sweet/i.test(meal.strCategory)) document.getElementById("menuCatInput").value = "Desserts";
     else if (/starter|side/i.test(meal.strCategory)) document.getElementById("menuCatInput").value = "Starters";
     else document.getElementById("menuCatInput").value = "Mains";

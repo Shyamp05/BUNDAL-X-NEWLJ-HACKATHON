@@ -140,7 +140,6 @@
         <div class="nav-label">Team &amp; Intelligence</div>
         <button class="nav-item" data-view="team"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-90.svg" alt="" />Team &amp; Tasks</span><span class="nav-badge soft" id="badge-tasks">0</span></button>
         <button class="nav-item" data-view="ai"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-66.svg" alt="" />Bundal AI</span></button>
-        <button class="nav-item" data-view="ecosystem"><span class="nav-item-left"><img class="nav-svg" src="./bundals.com-assets/images/image-147.svg" alt="" />Brand &amp; Tech</span><span class="nav-badge soft">396</span></button>
       </div>
 
       <div class="sidebar-footer">
@@ -152,7 +151,6 @@
           </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:6px 8px; font-size:11.5px;" onclick="openSecondScreen('kitchen')">2nd KDS</button>
           <button type="button" class="btn btn-ghost btn-sm" style="flex:1; padding:6px 8px; font-size:11.5px;" onclick="confirmResetDemo()">Reset</button>
           <button type="button" class="btn btn-ghost btn-sm show-sm-only" style="flex:1 1 100%; padding:6px 8px; font-size:11.5px;" onclick="closeMobileMenu(); openModal('settingsModal');">Settings &amp; AI Key</button>
         </div>
@@ -261,7 +259,24 @@
         <div class="field"><label>Selling Price (₹)</label><input class="input" name="price" id="menuPriceInput" type="number" min="10" required placeholder="220" /></div>
         <div class="field"><label>Food Cost (₹)</label><input class="input" name="cost" id="menuCostInput" type="number" min="5" required placeholder="80" /></div>
         <div class="field"><label>Prep Time (min)</label><input class="input" name="prepMin" id="menuPrepInput" type="number" min="1" required value="10" /></div>
-        <div class="field"><label>Photo URL (optional)</label><input class="input" name="photo" id="menuPhotoInput" placeholder="Auto-filled via TheMealDB" /></div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label>Dish Photo (Local JPG / JPEG / PNG / WebP / GIF / AVIF or URL)</label>
+          <div class="menu-photo-uploader">
+            <img id="menuPhotoPreview" class="menu-photo-preview is-empty" src="./bundals.com-assets/images/image-52.svg" alt="Dish photo preview" />
+            <div class="menu-photo-controls">
+              <div class="menu-photo-btn-row">
+                <label class="btn btn-accent btn-sm" style="cursor:pointer;">
+                  Upload Image
+                  <input type="file" id="menuPhotoFileInput" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/*" style="display:none;" onchange="onMenuPhotoPicked(event)" />
+                </label>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="menuPhotoDownloadBtn" onclick="downloadMenuPhotoForFolder()" title="Save into menu-images/ so everyone sees it when deployed online">Save to menu-images/</button>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="menuPhotoClearBtn" onclick="clearMenuPhoto()">Remove</button>
+              </div>
+              <input class="input" name="photo" id="menuPhotoInput" placeholder="./menu-images/butter-naan.jpg or paste image URL" oninput="updateMenuPhotoPreview(this.value)" />
+              <span class="menu-photo-hint" id="menuPhotoHint">Local uploads auto-resize &amp; save instantly here. For live site deployment, drop the file in <code>menu-images/</code> and use <code>./menu-images/name.jpg</code>.</span>
+            </div>
+          </div>
+        </div>
         <div class="field" style="grid-column: 1 / -1;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
             <label>Recipe Ingredients (auto-deducted per plate)</label>
@@ -286,7 +301,7 @@
           </div>
           <div id="recipeRowsContainer" style="display:flex; flex-direction:column; gap:6px;"></div>
         </div>
-        <div style="grid-column: 1 / -1; display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <div class="modal-sticky-actions">
           <button type="button" class="btn btn-ghost" onclick="closeModal('menuModal')">Cancel</button>
           <button type="submit" class="btn btn-primary" id="menuSubmitBtn">Save Dish</button>
         </div>
