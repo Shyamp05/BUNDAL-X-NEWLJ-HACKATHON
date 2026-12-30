@@ -1037,7 +1037,7 @@ img {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
@@ -2191,7 +2191,7 @@ img {
 
 /* =====================================================================
    Hackathon Champion Upgrades (Command Bar, Roles, QR, Guest, Charts,
-   Bill Scanner, Khata, Team & Tasks, SLA Timers, Weather)
+   Bill Scanner, Team & Tasks, SLA Timers, Weather)
    ===================================================================== */
 .role-box {
   background: rgba(255, 255, 255, .07);

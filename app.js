@@ -47,9 +47,7 @@ let billingTableId = "";
 let billingDiscount = 0;
 let billingPayment = "UPI";
 let billingSplit = 2;
-let billingKhataId = "";
 let billsSearch = "";
-let khataSearch = "";
 
 let soundEnabled = true;
 let iconGroupFilter = "Restaurant Core (bfd)";
@@ -342,7 +340,6 @@ function updateBadges() {
   set("badge-kitchen", state.kots.filter(k => k.status === "new" || k.status === "preparing" || k.status === "ready").length);
   set("badge-billing", getOpenOrderRefs().length);
   set("badge-stock", getLowStockItems().length);
-  set("badge-khata", state.khata.filter(k => k.balance > 0).length);
   set("badge-tasks", state.tasks.filter(t => t.status !== "done").length);
 }
 
@@ -392,7 +389,6 @@ function switchView(view) {
     kitchen: ["Kitchen Screen (KDS)", "BroadcastChannel sync · SLA timers · cancel/undo"],
     menu: ["Menu & Recipes", "Multi-ingredient recipe costing & TheMealDB"],
     billing: ["Billing, UPI QR & Z-Report", "Scannable UPI QR, CGST/SGST, split & WhatsApp"],
-    khata: ["Khata Ledger", "Searchable credit tabs & WhatsApp reminders"],
     stock: ["Stock & AI Bill Scanner", "Gemini Vision OCR + 10-check verification + POs"],
     team: ["Team & Tasks", "Say it once task board & shift attendance"],
     ai: ["Bundal AI Assistant", aiLabel]
@@ -407,7 +403,7 @@ function switchView(view) {
 function confirmResetDemo() {
   showConfirmModal({
     title: "Reset Demo Data?",
-    message: "This restores all tables, KOTs, menu recipes, stock levels, bills, Khata, and tasks back to the clean hackathon demo state. Your Google AI Studio key stays saved.",
+    message: "This restores all tables, KOTs, menu recipes, stock levels, bills, and tasks back to the clean hackathon demo state. Your Google AI Studio key stays saved.",
     confirmLabel: "Reset Everything",
     danger: true,
     onConfirm: () => {
@@ -599,7 +595,6 @@ function render() {
     case "kitchen": html = renderKitchen(); break;
     case "menu": html = renderMenu(); break;
     case "billing": html = renderBilling(); break;
-    case "khata": html = renderKhata(); break;
     case "stock": html = renderStock(); break;
     case "team": html = renderTeam(); break;
     case "ai": html = renderAI(); break;
@@ -668,7 +663,6 @@ function renderOverview() {
   const lowStock = getLowStockItems();
   const activeKots = state.kots.filter(k => k.status === "new" || k.status === "preparing").length;
   const readyKots = state.kots.filter(k => k.status === "ready").length;
-  const khataDue = state.khata.reduce((s, k) => s + k.balance, 0);
   const dishCount = {};
   [...state.bills, ...state.kots.filter(k => k.status !== "cancelled")].forEach(doc => doc.items.forEach(it => { dishCount[it.name] = (dishCount[it.name] || 0) + it.qty; }));
   const topDishes = Object.entries(dishCount).sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -679,7 +673,6 @@ function renderOverview() {
     { view: "orders", icon: BUNDALS_ASSETS.icons.orders, title: "KOT & Voice", meta: `Voice + 86'd guard` },
     { view: "kitchen", icon: BUNDALS_ASSETS.icons.kitchen, title: "Kitchen Screen", meta: `${activeKots} cooking · ${readyKots} ready` },
     { view: "billing", icon: BUNDALS_ASSETS.icons.billing, title: "UPI & Z-Report", meta: `${state.bills.length} paid · live QR` },
-    { view: "khata", icon: BUNDALS_ASSETS.icons.khata, title: "Khata Ledger", meta: `${formatINR(khataDue)} pending` },
     { view: "stock", icon: BUNDALS_ASSETS.icons.invoice, title: "Gemini Bill OCR", meta: lowStock.length ? `${lowStock.length} low alerts` : "All healthy" },
     { view: "team", icon: BUNDALS_ASSETS.icons.people, title: "Team & Tasks", meta: `${state.tasks.filter(t => t.status !== "done").length} open tasks` },
     { view: "ai", icon: BUNDALS_ASSETS.icons.ai, title: "Bundal AI", meta: settings.geminiKey ? "AI Studio Live" : "Local zero-API" }
@@ -690,7 +683,7 @@ function renderOverview() {
       <div>
         <div class="hero-eyebrow"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" />Bundals × New LJ Hackathon · Restaurant Bundal</div>
         <h2 class="hero-title">Every restaurant tool your kitchen needs. In <span class="hand-underline">one box.<img src="${BUNDALS_ASSETS.underlineAmber}" alt="" /></span></h2>
-        <p class="hero-sub">Say it once in English. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Bundal AI Bill Photo OCR, Khata, Z-Report, and live multi-device sync.</p>
+        <p class="hero-sub">Say it once in English. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Bundal AI Bill Photo OCR, Z-Report, and live multi-device sync.</p>
         <div class="hero-actions">
           <button type="button" class="btn btn-primary" onclick="openCommandModal()">Say it once (Ctrl+K)</button>
           <button type="button" class="btn btn-ghost" onclick="openZReport()">Daily Z-Report</button>
@@ -726,7 +719,6 @@ function renderOverview() {
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Today's Revenue</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.billing}" alt="" /></div><div class="kpi-value">${formatINR(paidRevenue + openRevenue)}</div><div class="kpi-delta">${formatINR(paidRevenue)} billed · ${formatINR(openRevenue)} running</div></div>
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Active Tables</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.tables}" alt="" /></div><div class="kpi-value">${occupiedCount} / ${state.tables.length}</div><div class="kpi-delta">${state.tables.length - occupiedCount} free now</div></div>
-      <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Khata Receivable</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.khata}" alt="" /></div><div class="kpi-value">${formatINR(khataDue)}</div><div class="kpi-delta">${state.khata.filter(k => k.balance > 0).length} regular tabs open</div></div>
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Low Stock Alerts</span><img class="kpi-svg" src="${lowStock.length ? BUNDALS_ASSETS.icons.alert : BUNDALS_ASSETS.icons.boxOk}" alt="" /></div><div class="kpi-value">${lowStock.length}</div><div class="kpi-delta ${lowStock.length ? "warn" : ""}">${lowStock.length ? "Scan bill or send PO" : "All items healthy"}</div></div>
     </div>
 
@@ -1585,7 +1577,6 @@ function renderBilling() {
     billingTableId = billableRefs[0]?.id || "";
     billingDiscount = 0;
   }
-  if (!billingKhataId && state.khata[0]) billingKhataId = state.khata[0].id;
 
   const activeKots = state.kots.filter(k => k.tableId === billingTableId && k.status !== "billed" && k.status !== "cancelled");
   const activeMeta = activeKots[0] ? getOrderMetaSummary(activeKots[0]) : "";
@@ -1611,7 +1602,7 @@ function renderBilling() {
   const billTimeStr = nowTime();
   const fmtMoney = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const byMode = { UPI: 0, Card: 0, Cash: 0, Khata: 0 };
+  const byMode = { UPI: 0, Card: 0, Cash: 0 };
   state.bills.forEach(b => { byMode[b.payment] = (byMode[b.payment] || 0) + b.total; });
   const bq = billsSearch.trim().toLowerCase();
   const filteredBills = bq ? state.bills.filter(b => b.id.toLowerCase().includes(bq) || b.tableId.toLowerCase().includes(bq) || b.payment.toLowerCase().includes(bq)) : state.bills;
@@ -1620,7 +1611,7 @@ function renderBilling() {
     <div class="module-banner mint">
       <div class="module-banner-left">
         <img class="module-mascot" src="${BUNDALS_ASSETS.plushies.bill}" alt="Bill Bundal" />
-        <div><h2 class="module-banner-title">GST Billing, Live UPI QR &amp; Daily Z-Report</h2><p class="module-banner-sub">Scan UPI QR with GPay/PhonePe, split across guests, post to Khata, send on WhatsApp, or print your day-end Z-Report.</p></div>
+        <div><h2 class="module-banner-title">GST Billing, Live UPI QR &amp; Daily Z-Report</h2><p class="module-banner-sub">Scan UPI QR with GPay/PhonePe, split across guests, send on WhatsApp, or print your day-end Z-Report.</p></div>
       </div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <button type="button" class="btn btn-primary btn-sm" onclick="openZReport()">Daily Z-Report</button>
@@ -1632,10 +1623,9 @@ function renderBilling() {
       <div class="card bill-print-card">
         <div class="form-grid no-print" style="margin-bottom:14px;">
           <div class="field"><label>Table / Order with Open KOTs</label><select class="select" onchange="billingTableId=this.value; billingDiscount=0; render();"><option value="">-- Select table or order --</option>${billableRefs.map(r => `<option value="${escapeHtml(r.id)}" ${r.id === billingTableId ? "selected" : ""}>${escapeHtml(r.label)}</option>`).join("")}</select></div>
-          <div class="field"><label>Payment Mode</label><select class="select" onchange="billingPayment=this.value; render();">${["UPI", "Card", "Cash", "Khata"].map(pm => `<option ${billingPayment === pm ? "selected" : ""}>${pm}</option>`).join("")}</select></div>
+          <div class="field"><label>Payment Mode</label><select class="select" onchange="billingPayment=this.value; render();">${["UPI", "Card", "Cash"].map(pm => `<option ${billingPayment === pm ? "selected" : ""}>${pm}</option>`).join("")}</select></div>
           <div class="field"><label>Discount (₹)</label><input class="input" id="billingDiscountInput" type="number" min="0" value="${billingDiscount}" oninput="onBillingDiscount(this.value)" /></div>
           <div class="field"><label>Split Bill (Guests)</label><select class="select" onchange="billingSplit=Number(this.value); render();">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${billingSplit === n ? "selected" : ""}>${n} ${n === 1 ? "person" : "guests"}</option>`).join("")}</select></div>
-          ${billingPayment === "Khata" ? `<div class="field" style="grid-column:1/-1;"><label>Post To Khata Account</label><select class="select" onchange="billingKhataId=this.value;">${state.khata.map(k => `<option value="${k.id}" ${k.id === billingKhataId ? "selected" : ""}>${escapeHtml(k.name)} (Bal: ${formatINR(k.balance)})</option>`).join("")}</select></div>` : ""}
         </div>
 
         <div class="tax-invoice" id="taxInvoiceDoc">
@@ -1715,25 +1705,24 @@ function renderBilling() {
         ` : ""}
 
         <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;" class="no-print">
-          <button type="button" class="btn btn-primary" style="flex:1" onclick="settleBill()" ${items.length ? "" : "disabled"}>${billingPayment === "Khata" ? (isDiningTableId(billingTableId) ? "Post to Khata & Free Table" : "Post to Khata & Settle") : (isDiningTableId(billingTableId) ? "Mark Paid & Free Table" : "Mark Paid & Settle Order")}</button>
+          <button type="button" class="btn btn-primary" style="flex:1" onclick="settleBill()" ${items.length ? "" : "disabled"}>${isDiningTableId(billingTableId) ? "Mark Paid & Free Table" : "Mark Paid & Settle Order"}</button>
           <button type="button" class="btn btn-ghost" onclick="window.print()">Print Invoice</button>
         </div>
       </div>
 
       <div class="card no-print">
         <div class="card-header"><h3 class="card-title">Payment Split &amp; History</h3><button type="button" class="btn btn-ghost btn-sm" onclick="exportBillsCSV()"><img class="btn-svg" src="${BUNDALS_ASSETS.icons.export}" alt="" /> CSV</button></div>
-        <div class="payment-split-row" style="grid-template-columns:repeat(2,1fr);">
+        <div class="payment-split-row">
           <div class="split-card"><strong>${formatINR(byMode.UPI)}</strong><span>UPI</span></div>
           <div class="split-card"><strong>${formatINR(byMode.Card)}</strong><span>Card</span></div>
           <div class="split-card"><strong>${formatINR(byMode.Cash)}</strong><span>Cash</span></div>
-          <div class="split-card"><strong>${formatINR(byMode.Khata)}</strong><span>Khata Credit</span></div>
         </div>
         <input class="input" id="billsSearchInput" style="margin-bottom:10px;" placeholder="Filter by invoice, table, or mode…" value="${escapeHtml(billsSearch)}" oninput="onBillsSearch(this.value)" />
         <div class="data-table-wrap">
           <table class="data-table">
             <thead><tr><th>Invoice</th><th>Table / Ref</th><th>Mode</th><th>Total</th></tr></thead>
             <tbody>
-              ${filteredBills.map(b => `<tr><td><strong>${b.id}</strong><div style="font-size:11.5px; color:var(--mute);">${b.time}</div></td><td>${b.tableId}</td><td><span class="chip ${b.payment === "Khata" ? "chip-reserved" : "chip-neutral"}">${b.payment}</span></td><td><strong>${formatINR(b.total)}</strong></td></tr>`).join("")}
+              ${filteredBills.map(b => `<tr><td><strong>${b.id}</strong><div style="font-size:11.5px; color:var(--mute);">${b.time}</div></td><td>${b.tableId}</td><td><span class="chip chip-neutral">${b.payment}</span></td><td><strong>${formatINR(b.total)}</strong></td></tr>`).join("")}
             </tbody>
           </table>
         </div>
@@ -1761,7 +1750,7 @@ function openZReport() {
   const disc = state.bills.reduce((s, b) => s + Number(b.discount || 0), 0);
   const tax = state.bills.reduce((s, b) => s + Number(b.tax || 0), 0);
   const net = state.bills.reduce((s, b) => s + b.total, 0);
-  const byMode = { UPI: 0, Card: 0, Cash: 0, Khata: 0 };
+  const byMode = { UPI: 0, Card: 0, Cash: 0 };
   state.bills.forEach(b => { byMode[b.payment] = (byMode[b.payment] || 0) + b.total; });
   const purchases = state.supplierBills.reduce((s, b) => s + b.total, 0);
   document.getElementById("zReportContent").innerHTML = `
@@ -1780,7 +1769,6 @@ function openZReport() {
       <div class="receipt-line"><span>Discounts Given</span><span>−${formatINR(disc)}</span></div>
       <div class="receipt-line"><span>CGST (2.5%) + SGST (2.5%)</span><span>${formatINR(tax)}</span></div>
       <div class="receipt-line"><span>UPI / Card / Cash</span><span>${formatINR(byMode.UPI)} / ${formatINR(byMode.Card)} / ${formatINR(byMode.Cash)}</span></div>
-      <div class="receipt-line"><span>Khata Credit Posted</span><span>${formatINR(byMode.Khata)}</span></div>
       <div class="receipt-line"><span>Supplier Bills Scanned</span><span>${formatINR(purchases)}</span></div>
       <div class="receipt-line receipt-total"><span>Day Closing Net</span><span>${formatINR(net)}</span></div>
     </div>
@@ -1815,8 +1803,6 @@ function settleBill() {
   const discount = Number(billingDiscount || 0);
   if (!Number.isFinite(discount) || discount < 0 || discount > +(subtotal + tax).toFixed(2))
     return showToast("Enter a discount between zero and the bill amount.");
-  if (billingPayment === "Khata" && !state.khata.some(k => k.id === billingKhataId))
-    return showToast("Select a Khata account before settling.");
   activeKots.forEach(k => { k.status = "billed"; });
   const total = Math.max(0, +(subtotal + tax - discount).toFixed(2));
   const invId = nextInvId();
@@ -1825,10 +1811,6 @@ function settleBill() {
     if (firstMeta[field]) billRecord[field] = firstMeta[field];
   });
   state.bills.unshift(billRecord);
-  if (billingPayment === "Khata") {
-    const kh = state.khata.find(k => k.id === billingKhataId);
-    if (kh) { kh.balance = +(kh.balance + total).toFixed(2); kh.lastVisit = "Today"; }
-  }
   const table = state.tables.find(t => t.id === billingTableId);
   if (table) { table.status = "free"; table.since = null; table.guests = 0; table.reservedFor = ""; }
   billingTableId = ""; billingDiscount = 0;
@@ -1845,73 +1827,6 @@ function exportBillsCSV() {
   a.download = "restaurant-bundal-bills.csv";
   a.click();
   showToast("Bills exported to CSV");
-}
-
-// =====================================================================
-// 7. KHATA LEDGER (with Search)
-// =====================================================================
-function renderKhata() {
-  const totalDue = state.khata.reduce((s, k) => s + k.balance, 0);
-  const q = khataSearch.trim().toLowerCase();
-  const list = q ? state.khata.filter(k => k.name.toLowerCase().includes(q) || k.note.toLowerCase().includes(q)) : state.khata;
-  return `
-    <div class="module-banner sky">
-      <div class="module-banner-left"><img class="module-mascot" src="${BUNDALS_ASSETS.plushies.lead}" alt="Khata Bundal" /><div><h2 class="module-banner-title">Customer Khata &amp; Corporate Tabs</h2><p class="module-banner-sub">Track faculty and corporate credit tabs, search fast, settle in 1 click, or send a WhatsApp reminder.</p></div></div>
-      <div class="module-banner-stats"><div class="mini-stat"><strong>${formatINR(totalDue)}</strong><span>Receivable</span></div><div class="mini-stat"><strong>${state.khata.length}</strong><span>Accounts</span></div></div>
-    </div>
-    <div class="two-col">
-      <div class="card">
-        <div class="card-header" style="margin-bottom:10px;"><h3 class="card-title">Active Khata Accounts</h3><input class="input" id="khataSearchInput" style="max-width:220px;" placeholder="Search account…" value="${escapeHtml(khataSearch)}" oninput="onKhataSearch(this.value)" /></div>
-        <div class="data-table-wrap">
-          <table class="data-table">
-            <thead><tr><th>Account</th><th>Pending</th><th>Limit</th><th>Actions</th></tr></thead>
-            <tbody>
-              ${list.map(k => `<tr><td><strong>${escapeHtml(k.name)}</strong><div style="font-size:11.5px; color:var(--mute);">${escapeHtml(k.note)} · Last: ${k.lastVisit}</div></td><td><span class="chip ${k.balance > 0 ? "chip-reserved" : "chip-free"}">${formatINR(k.balance)}</span></td><td>${formatINR(k.limit)}</td><td style="white-space:nowrap;">${k.balance > 0 ? `<button type="button" class="btn btn-primary btn-sm" onclick="settleKhata('${k.id}')">Mark Paid</button> <button type="button" class="btn btn-ghost btn-sm" onclick="remindKhataWhatsApp('${k.id}')">Remind</button>` : `<span class="chip chip-free">Settled ✓</span>`}</td></tr>`).join("")}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Add New Khata Customer</h3>
-        <form onsubmit="addKhataAccount(event)" style="display:flex; flex-direction:column; gap:10px;">
-          <div class="field"><label>Customer / Company Name</label><input class="input" name="name" required placeholder="e.g. LJ Hackathon Organizers" /></div>
-          <div class="field"><label>WhatsApp Phone</label><input class="input" name="phone" placeholder="919825011223" /></div>
-          <div class="field"><label>Credit Limit (₹)</label><input class="input" name="limit" type="number" value="5000" required /></div>
-          <div class="field"><label>Note</label><input class="input" name="note" placeholder="Weekly lunch account" /></div>
-          <button type="submit" class="btn btn-primary">Create Khata Account</button>
-        </form>
-      </div>
-    </div>
-  `;
-}
-
-function onKhataSearch(val) {
-  const inp = document.getElementById("khataSearchInput");
-  const pos = inp ? inp.selectionStart : val.length;
-  khataSearch = val; render();
-  const n = document.getElementById("khataSearchInput");
-  if (n) { n.focus(); n.setSelectionRange(pos, pos); }
-}
-
-function addKhataAccount(e) {
-  e.preventDefault();
-  const fd = new FormData(e.target);
-  state.khata.unshift({ id: "K" + Date.now(), name: fd.get("name"), phone: fd.get("phone"), balance: 0, limit: Number(fd.get("limit")), lastVisit: "New", note: fd.get("note") || "Credit tab" });
-  saveState("khata"); e.target.reset(); showToast("Khata account created"); render();
-}
-
-function settleKhata(id) {
-  const k = state.khata.find(x => x.id === id);
-  if (!k) return;
-  const amt = k.balance; k.balance = 0; k.lastVisit = "Cleared today";
-  saveState("khata"); showToast(`Cleared ${formatINR(amt)} from ${k.name}`); render();
-}
-
-function remindKhataWhatsApp(id) {
-  const k = state.khata.find(x => x.id === id);
-  if (!k) return;
-  const msg = `Namaste ${k.name}, friendly reminder from ${state.restaurant.name}: pending Khata balance is ${formatINR(k.balance)}. Pay via UPI: ${state.restaurant.upiId}.`;
-  window.open(`https://wa.me/${k.phone || ""}?text=${encodeURIComponent(msg)}`, "_blank");
 }
 
 // =====================================================================
@@ -2363,7 +2278,7 @@ function renderAI() {
   const modeLabel = settings.geminiKey ? `AI Studio · ${settings.geminiModel}` : "Local Zero-API Engine";
   return `
     <div class="module-banner mint">
-      <div class="module-banner-left"><img class="module-mascot" src="${BUNDALS_ASSETS.plushies.support}" alt="Bundal AI" /><div><h2 class="module-banner-title">Bundal AI — Google AI Studio Copilot</h2><p class="module-banner-sub">Reads live revenue, GST, Khata, 86'd dishes, recipes, weather &amp; kitchen queues with automatic offline fallback.</p></div></div>
+      <div class="module-banner-left"><img class="module-mascot" src="${BUNDALS_ASSETS.plushies.support}" alt="Bundal AI" /><div><h2 class="module-banner-title">Bundal AI — Google AI Studio Copilot</h2><p class="module-banner-sub">Reads live revenue, GST, 86'd dishes, recipes, weather &amp; kitchen queues with automatic offline fallback.</p></div></div>
       <div style="display:flex; gap:8px; align-items:center;"><span class="chip ${settings.geminiKey ? "chip-billing" : "chip-free"}">${escapeHtml(modeLabel)}</span><button type="button" class="btn btn-ghost btn-sm" onclick="openModal('settingsModal')">AI Settings</button></div>
     </div>
     <div class="ai-shell">
@@ -2372,12 +2287,11 @@ function renderAI() {
           ${aiMessages.map(m => `<div class="msg-row ${m.role}">${m.role === "bot" ? `<img class="msg-avatar" src="${BUNDALS_ASSETS.plushies.support}" alt="AI" />` : ""}<div class="msg ${m.role}">${escapeHtml(m.text)}</div></div>`).join("")}
           ${aiBusy ? `<div class="msg-row bot"><img class="msg-avatar" src="${BUNDALS_ASSETS.plushies.support}" alt="AI" /><div class="msg bot">Asking ${escapeHtml(settings.geminiModel)}…</div></div>` : ""}
         </div>
-        <form class="chat-input-row" onsubmit="handleAIChat(event)"><input class="input" id="aiInput" placeholder="Ask: revenue, GST, Khata, low stock, weather upsell, combo..." autocomplete="off" /><button type="submit" class="btn btn-primary" ${aiBusy ? "disabled" : ""}>Ask</button></form>
+        <form class="chat-input-row" onsubmit="handleAIChat(event)"><input class="input" id="aiInput" placeholder="Ask: revenue, GST, low stock, weather upsell, combo..." autocomplete="off" /><button type="submit" class="btn btn-primary" ${aiBusy ? "disabled" : ""}>Ask</button></form>
       </div>
       <div class="card">
         <h3 class="card-title" style="margin-bottom:10px;">One-Click Insights</h3>
         <button type="button" class="prompt-chip" data-prompt="What is today's revenue and GST summary?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.billing}" alt="" /> Revenue &amp; GST summary</button>
-        <button type="button" class="prompt-chip" data-prompt="How much Khata credit is pending?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.khata}" alt="" /> Pending Khata dues</button>
         <button type="button" class="prompt-chip" data-prompt="Which stock items are low or 86d?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.alert}" alt="" /> Low stock &amp; 86'd dishes</button>
         <button type="button" class="prompt-chip" data-prompt="Which dishes have the highest recipe profit margin?" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.pie}" alt="" /> Recipe profit margins</button>
         <button type="button" class="prompt-chip" data-prompt="Weather upsell idea for Ahmedabad right now" onclick="askQuickAI(this.dataset.prompt)"><img src="${BUNDALS_ASSETS.icons.weather}" alt="" /> Live weather upsell</button>
@@ -2396,13 +2310,11 @@ function generateLocalAIResponse(q) {
   const running = getOpenRevenue();
   const low = getLowStockItems();
   const oos = state.menu.filter(m => !getDishAvailability(m).available).map(m => m.name);
-  const khataDue = state.khata.reduce((sum, k) => sum + k.balance, 0);
   if (s.includes("weather") || s.includes("temp") || s.includes("rain")) return `Ahmedabad (${weatherInfo.temp}°C · ${weatherInfo.label}):\n• ${weatherInfo.tip}\n• Source: ${weatherInfo.source}`;
-  if (s.includes("khata") || s.includes("credit")) return `Khata Receivable: ${formatINR(khataDue)}\n` + state.khata.map(k => `• ${k.name}: ${formatINR(k.balance)}`).join("\n");
   if (s.includes("revenue") || s.includes("gst") || s.includes("sales")) return `Today's Revenue & GST Summary:\n• Billed (${state.bills.length} bills): ${formatINR(paid)}\n• GST Collected (5%): ${formatINR(tax)} (CGST ${formatINR(cgst)} + SGST ${formatINR(sgst)})\n• Running orders: ${formatINR(running)}\n• Total Projected: ${formatINR(paid + running)}`;
   if (s.includes("stock") || s.includes("low") || s.includes("86")) return `Low Stock (${low.length}): ${low.map(i => `${i.name} (${i.qty}${i.unit})`).join(", ") || "None"}\n86'd / Blocked Dishes (${oos.length}): ${oos.join(", ") || "All available!"}`;
   if (s.includes("margin") || s.includes("profit")) return "Top Recipe Margins:\n" + [...state.menu].map(m => ({ name: m.name, p: Math.round(((m.price - getRecipeCost(m)) / m.price) * 100) })).sort((a, b) => b.p - a.p).slice(0, 4).map(x => `• ${x.name}: ${x.p}%`).join("\n");
-  return `Live Pulse:\n• Revenue: ${formatINR(paid + running)}\n• Active Tables: ${state.tables.filter(t => t.status !== "free").length}/${state.tables.length}\n• Low Stock: ${low.length} | 86'd: ${oos.length} | Khata: ${formatINR(khataDue)}`;
+  return `Live Pulse:\n• Revenue: ${formatINR(paid + running)}\n• Active Tables: ${state.tables.filter(t => t.status !== "free").length}/${state.tables.length}\n• Low Stock: ${low.length} | 86'd: ${oos.length}`;
 }
 
 function handleAIChat(e) {
@@ -2627,7 +2539,7 @@ function handleRouteFromHash() {
   }
   guestModeActive = false;
   guestModeTable = null;
-  const VALID_VIEWS = ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai"];
+  const VALID_VIEWS = ["overview", "tables", "orders", "kitchen", "menu", "billing", "stock", "team", "ai"];
   const authRole = getAuthRole();
   if (authRole) {
     currentRole = authRole;

@@ -170,7 +170,6 @@ function parseCommandIntent(raw) {
     table: "tables", tables: "tables", floor: "tables",
     kitchen: "kitchen", kds: "kitchen",
     menu: "menu", stock: "stock", inventory: "stock",
-    khata: "khata", ledger: "khata",
     team: "team", task: "team", tasks: "team",
     ai: "ai", copilot: "ai", brand: "ecosystem", pitch: "ecosystem",
     bill: "billing", billing: "billing", zreport: "billing"

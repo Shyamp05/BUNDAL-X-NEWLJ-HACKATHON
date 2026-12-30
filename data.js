@@ -36,7 +36,6 @@ const BUNDALS_ASSETS = {
     bag: "./bundals.com-assets/images/image-44.svg",
     kitchen: "./bundals.com-assets/images/image-141.svg",
     menu: "./bundals.com-assets/images/image-52.svg",
-    khata: "./bundals.com-assets/images/image-51.svg",
     billing: "./bundals.com-assets/images/image-47.svg",
     rupeeHand: "./bundals.com-assets/images/image-145.svg",
     invoice: "./bundals.com-assets/images/image-64.svg",
@@ -72,12 +71,12 @@ const BUNDALS_ASSETS = {
     { key: "bill", name: "Bill Bundal", role: "GST Invoices & Bill Scan", file: "image-3.webp", activeIn: "Billing · Scan" },
     { key: "logistics", name: "Stock Bundal", role: "Inventory & Supplier PO", file: "image-5.webp", activeIn: "Stock" },
     { key: "support", name: "Bundal AI", role: "Voice & Local Copilot", file: "image-6.webp", activeIn: "AI Chat" },
-    { key: "payroll", name: "Revenue Bundal", role: "Cashflow & Khata Dues", file: "image-7.webp", activeIn: "Billing · Khata" },
+    { key: "payroll", name: "Revenue Bundal", role: "Cashflow & GST Billing", file: "image-7.webp", activeIn: "Billing" },
     { key: "services", name: "Floor Bundal", role: "Digital POS & Tables", file: "image-16.webp", activeIn: "Tables · QR" },
     { key: "retail", name: "Orders Bundal", role: "Cart & Digital Menu QR", file: "image-18.webp", activeIn: "KOT Builder" },
     { key: "ca", name: "Margin Bundal", role: "Food Cost & Tax Audit", file: "image-4.webp", activeIn: "Menu" },
     { key: "tasks", name: "Task Bundal", role: "Say it once · Shifts", file: "image-8.webp", activeIn: "Team & Tasks" },
-    { key: "lead", name: "Guest Bundal", role: "CRM & Repeat Diners", file: "image-9.webp", activeIn: "Khata" },
+    { key: "lead", name: "Guest Bundal", role: "CRM & Repeat Diners", file: "image-9.webp", activeIn: "Tables" },
     { key: "realestate", name: "Venue Bundal", role: "Zones & Branch Seating", file: "image-12.webp", activeIn: "Floor Zones" },
     { key: "social", name: "Social Bundal", role: "WhatsApp & Offers", file: "image-10.webp", activeIn: "Receipts" },
     { key: "education", name: "Tutor Bundal", role: "Training & Staff SOPs", file: "image-11.webp", activeIn: "Ecosystem" },
@@ -311,11 +310,6 @@ const SEED_DATA = {
       ]
     }
   ],
-  khata: [
-    { id: "K1", name: "New LJ Faculty Lounge", phone: "919825011100", balance: 4250, limit: 10000, lastVisit: "Yesterday", note: "Monthly lunch tab" },
-    { id: "K2", name: "Patel Traders (Vaishnodevi)", phone: "919825022200", balance: 2890, limit: 8000, lastVisit: "2 days ago", note: "Corporate snacks" },
-    { id: "K3", name: "Mehta Family", phone: "919825033300", balance: 0, limit: 5000, lastVisit: "Today", note: "Cleared via UPI" }
-  ],
   supplierBills: [
     { billNo: "GM/2026/0198", supplier: "GrainHub", date: "2026-12-22", itemsCount: 2, total: 3420, checks: "10/10" }
   ],
@@ -323,14 +317,14 @@ const SEED_DATA = {
     { id: "ST1", initials: "RS", name: "Rakesh Solanki", role: "Head Chef", shift: "Morning", pay: "₹22,000/mo", present: true, color: "#E4570F" },
     { id: "ST2", initials: "PD", name: "Pooja Desai", role: "Floor Captain", shift: "Full Day", pay: "₹16,500/mo", present: true, color: "#1A56DB" },
     { id: "ST3", initials: "KS", name: "Kiran Solanki", role: "Tandoor Chef", shift: "Morning", pay: "₹18,000/mo", present: true, color: "#0F9F6E" },
-    { id: "ST4", initials: "MP", name: "Meena Parmar", role: "Cashier & Khata", shift: "Full Day", pay: "₹15,000/mo", present: true, color: "#6D28D9" },
+    { id: "ST4", initials: "MP", name: "Meena Parmar", role: "Cashier", shift: "Full Day", pay: "₹15,000/mo", present: true, color: "#6D28D9" },
     { id: "ST5", initials: "IS", name: "Imran Shaikh", role: "Delivery Rider", shift: "Evening", pay: "₹480/day", present: false, color: "#D97706" }
   ],
   tasks: [
     { id: "TK1", title: "Restock Fresh Paneer before 1:00 PM rush", assignee: "Rakesh Solanki", initials: "RS", due: "1:00 PM", status: "late" },
     { id: "TK2", title: "Prep 40 Tandoor dough balls for dinner shift", assignee: "Kiran Solanki", initials: "KS", due: "5:30 PM", status: "pending" },
     { id: "TK3", title: "Print Table T1–T10 QR standees & wipe AC hall", assignee: "Pooja Desai", initials: "PD", due: "12:15 PM", status: "done" },
-    { id: "TK4", title: "Send monthly Khata reminder to New LJ Faculty", assignee: "Meena Parmar", initials: "MP", due: "6:00 PM", status: "pending" }
+    { id: "TK4", title: "Verify end-of-day UPI & cash drawer tally", assignee: "Meena Parmar", initials: "MP", due: "6:00 PM", status: "pending" }
   ],
   hourlyBaseline: [
     { label: "9a", value: 420 },

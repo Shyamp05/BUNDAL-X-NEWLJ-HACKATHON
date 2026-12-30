@@ -14,7 +14,7 @@ const ROLE_CONFIG = {
   owner: {
     label: "Owner",
     landing: "overview",
-    views: ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai"]
+    views: ["overview", "tables", "orders", "kitchen", "menu", "billing", "stock", "team", "ai"]
   },
   captain: {
     label: "Captain",
@@ -29,7 +29,7 @@ const ROLE_CONFIG = {
   cashier: {
     label: "Cashier",
     landing: "billing",
-    views: ["billing", "khata", "tables", "overview", "ai"]
+    views: ["billing", "tables", "overview", "ai"]
   }
 };
 
@@ -103,7 +103,6 @@ function normalizeState(parsed) {
     return { ...m, photo, recipe, stockKey: recipe[0]?.stockId || m.stockKey || "S1", stockUse: recipe[0]?.qty || m.stockUse || 0.2 };
   });
   merged.stock = (merged.stock || base.stock).map(s => ({ phone: "919825011223", ...s }));
-  merged.khata = merged.khata || base.khata;
   merged.staff = merged.staff || base.staff;
   merged.tasks = merged.tasks || base.tasks;
   merged.supplierBills = merged.supplierBills || base.supplierBills;

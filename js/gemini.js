@@ -78,7 +78,6 @@ async function askGeminiWithContext(question) {
     openTakeawayDelivery: getOpenOrderRefs().filter(r => r.orderType !== "Dine-In").map(r => `${r.id}:${r.orderType}:${r.total}`),
     lowStock: getLowStockItems().map(s => `${s.name} (${s.qty}${s.unit} left, min ${s.minQty})`),
     outOfStockDishes: state.menu.filter(m => !getDishAvailability(m).available).map(m => m.name),
-    khataPending: state.khata.reduce((s, k) => s + k.balance, 0),
     topMarginDishes: [...state.menu]
       .map(m => ({ name: m.name, marginPct: Math.round(((m.price - getRecipeCost(m)) / m.price) * 100) }))
       .sort((a, b) => b.marginPct - a.marginPct)

@@ -1,7 +1,7 @@
 {
   "name": "Restaurant Bundal OS",
   "short_name": "Restaurant Bundal",
-  "description": "All-in-one Restaurant OS for Bundals x New LJ Hackathon — Tables, Voice KOT, KDS, UPI QR Billing, Khata, 10-Check Bill Scanner & Google AI Studio.",
+  "description": "All-in-one Restaurant OS for Bundals x New LJ Hackathon — Tables, Voice KOT, KDS, UPI QR Billing, 10-Check Bill Scanner & Google AI Studio.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#F4F6FA",
