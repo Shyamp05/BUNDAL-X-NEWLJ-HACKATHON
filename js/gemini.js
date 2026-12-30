@@ -66,12 +66,15 @@ async function testGeminiConnection() {
 
 async function askGeminiWithContext(question) {
   const paid = state.bills.reduce((s, b) => s + b.total, 0);
-  const running = getOpenRevenue();
+  const servedUnbilled = getServedUnbilledRevenue();
+  const inProgress = getInProgressRevenue();
   const ctx = {
     restaurant: state.restaurant.name,
     weather: `${weatherInfo.temp}C ${weatherInfo.label}`,
     billedRevenue: paid,
-    runningRevenue: running,
+    servedUnbilledRevenue: servedUnbilled,
+    recognizedRevenue: +(paid + servedUnbilled).toFixed(2),
+    inProgressRevenue: inProgress,
     billsCount: state.bills.length,
     cancelledKots: state.cancelledCount || 0,
     openTables: state.tables.filter(t => t.status !== "free").map(t => `${t.id}:${t.status}`),
@@ -85,7 +88,8 @@ async function askGeminiWithContext(question) {
     kotsByStatus: {
       new: state.kots.filter(k => k.status === "new").length,
       preparing: state.kots.filter(k => k.status === "preparing").length,
-      ready: state.kots.filter(k => k.status === "ready").length
+      ready: state.kots.filter(k => k.status === "ready").length,
+      served: state.kots.filter(k => k.status === "served").length
     }
   };
   return callGemini({

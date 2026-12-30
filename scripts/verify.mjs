@@ -106,6 +106,25 @@ assert.equal(avail.available, false);
 assert.equal(avail.maxPlates, 0);
 s1.qty = savedQty;
 
+// 5c-2. Served revenue lifecycle (increases immediately on serve, zero double-count on settle)
+const baseRecognized = sandbox.getRecognizedRevenue();
+const testKot = {
+  id: "KOT-TEST",
+  tableId: "T4",
+  orderType: "Dine-In",
+  status: "new",
+  items: [{ menuId: "M1", name: "Paneer Tikka", qty: 2, price: 240 }]
+};
+sandbox.state.kots.push(testKot);
+assert.equal(sandbox.getRecognizedRevenue(), baseRecognized, "new KOT should not yet inflate recognized revenue");
+testKot.status = "served";
+assert.equal(sandbox.getRecognizedRevenue(), +(baseRecognized + 480).toFixed(2), "served KOT must immediately increase recognized revenue");
+testKot.status = "billed";
+sandbox.state.bills.push({ id: "INV-TEST", tableId: "T4", orderType: "Dine-In", time: "2:00 PM", payment: "UPI", subtotal: 480, tax: 24, discount: 0, total: 504, items: testKot.items });
+assert.equal(sandbox.getRecognizedRevenue(), +(baseRecognized + 504).toFixed(2), "settled KOT must transfer to billed with zero double-count");
+sandbox.state.kots.pop();
+sandbox.state.bills.pop();
+
 // 5d. Command parser (Hinglish, STT variants, span consumption, takeaway/delivery separation)
 const p1 = sandbox.parseCommandIntent("2 panner butter masala 2 garlic naan");
 assert.equal(p1.kind, "kot");

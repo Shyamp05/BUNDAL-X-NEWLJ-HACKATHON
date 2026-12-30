@@ -402,9 +402,9 @@ function switchView(view) {
 
 function confirmResetDemo() {
   showConfirmModal({
-    title: "Reset Demo Data?",
-    message: "This restores all tables, KOTs, menu recipes, stock levels, bills, and tasks back to the clean hackathon demo state. Your Google AI Studio key stays saved.",
-    confirmLabel: "Reset Everything",
+    title: "Reset Workspace Data?",
+    message: "This restores all tables, KOTs, menu recipes, stock levels, bills, and tasks back to the default sample workspace. Your Bundal AI key stays saved.",
+    confirmLabel: "Reset Workspace",
     danger: true,
     onConfirm: () => {
       const prevUpdatedAt = Number(state.updatedAt || 0);
@@ -416,7 +416,7 @@ function confirmResetDemo() {
       scannedBillOverride = null;
       customScanPhoto = "";
       saveState("reset");
-      showToast("Demo data restored across all devices");
+      showToast("Workspace data restored across all devices");
       render();
     }
   });
@@ -606,8 +606,8 @@ function render() {
 // 1. OVERVIEW
 // =====================================================================
 function buildHourlySVG() {
-  const running = getOpenRevenue();
-  const data = state.hourlyBaseline.map((d, i) => i === state.hourlyBaseline.length - 1 ? { ...d, value: d.value + running } : d);
+  const earnedOpen = getServedUnbilledRevenue();
+  const data = state.hourlyBaseline.map((d, i) => i === state.hourlyBaseline.length - 1 ? { ...d, value: d.value + earnedOpen } : d);
   const maxV = Math.max(...data.map(d => d.value), 500);
   const w = 480, h = 175, padB = 28, padT = 18, barW = 46;
   const gap = (w - 40 - barW * data.length) / (data.length - 1);
@@ -658,7 +658,9 @@ function buildChannelDonutSVG() {
 
 function renderOverview() {
   const paidRevenue = state.bills.reduce((s, b) => s + b.total, 0);
-  const openRevenue = getOpenRevenue();
+  const servedRevenue = getServedUnbilledRevenue();
+  const cookingRevenue = getInProgressRevenue();
+  const totalRevenue = +(paidRevenue + servedRevenue).toFixed(2);
   const occupiedCount = state.tables.filter(t => t.status === "occupied" || t.status === "billing").length;
   const lowStock = getLowStockItems();
   const activeKots = state.kots.filter(k => k.status === "new" || k.status === "preparing").length;
@@ -681,7 +683,7 @@ function renderOverview() {
   return `
     <section class="hero-stage">
       <div>
-        <div class="hero-eyebrow"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" />Bundals × New LJ Hackathon · Restaurant Bundal</div>
+        <div class="hero-eyebrow"><img src="${BUNDALS_ASSETS.logo}" alt="Bundals" />Restaurant Bundal · All-in-One Restaurant OS</div>
         <h2 class="hero-title">Every restaurant tool your kitchen needs. In <span class="hand-underline">one box.<img src="${BUNDALS_ASSETS.underlineAmber}" alt="" /></span></h2>
         <p class="hero-sub">Say it once in English. Multi-ingredient recipe costing, 86'd stock guards, real UPI &amp; Table QR, Bundal AI Bill Photo OCR, Z-Report, and live multi-device sync.</p>
         <div class="hero-actions">
@@ -717,7 +719,7 @@ function renderOverview() {
     </section>
 
     <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Today's Revenue</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.billing}" alt="" /></div><div class="kpi-value">${formatINR(paidRevenue + openRevenue)}</div><div class="kpi-delta">${formatINR(paidRevenue)} billed · ${formatINR(openRevenue)} running</div></div>
+      <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Today's Revenue</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.billing}" alt="" /></div><div class="kpi-value">${formatINR(totalRevenue)}</div><div class="kpi-delta">${formatINR(paidRevenue)} billed · ${formatINR(servedRevenue)} served${cookingRevenue > 0 ? ` · ${formatINR(cookingRevenue)} cooking` : ""}</div></div>
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Active Tables</span><img class="kpi-svg" src="${BUNDALS_ASSETS.icons.tables}" alt="" /></div><div class="kpi-value">${occupiedCount} / ${state.tables.length}</div><div class="kpi-delta">${state.tables.length - occupiedCount} free now</div></div>
       <div class="kpi-card"><div class="kpi-top"><span class="kpi-label">Low Stock Alerts</span><img class="kpi-svg" src="${lowStock.length ? BUNDALS_ASSETS.icons.alert : BUNDALS_ASSETS.icons.boxOk}" alt="" /></div><div class="kpi-value">${lowStock.length}</div><div class="kpi-delta ${lowStock.length ? "warn" : ""}">${lowStock.length ? "Scan bill or send PO" : "All items healthy"}</div></div>
     </div>
@@ -1065,7 +1067,7 @@ function openTableQR(tableId = null) {
     <div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px; text-align:left;">
       <label for="qrPublicBaseInput" style="display:block; font-size:11.5px; font-weight:700; color:var(--mute); margin-bottom:5px;">Live Public URL (for phone camera scanning)</label>
       <div style="display:flex; gap:6px;">
-        <input class="input" id="qrPublicBaseInput" style="height:36px; font-size:12.5px;" value="${escapeHtml(state.restaurant.publicUrl || "")}" placeholder="https://bundal-x-newlj-hackathon.vercel.app/" />
+        <input class="input" id="qrPublicBaseInput" style="height:36px; font-size:12.5px;" value="${escapeHtml(state.restaurant.publicUrl || "")}" placeholder="https://your-restaurant.com/" />
         <button type="button" class="btn btn-ghost btn-sm" onclick="saveQrPublicUrl('${safeTableId}')">Update QR</button>
       </div>
     </div>
@@ -1260,7 +1262,7 @@ function renderKitchen() {
     <div class="module-banner warm">
       <div class="module-banner-left">
         <img class="module-mascot" src="${BUNDALS_ASSETS.plushies.chef}" alt="Chef Bundal" />
-        <div><h2 class="module-banner-title">Chef's Live Kitchen Display Screen</h2><p class="module-banner-sub">Real-time BroadcastChannel sync, live SLA badges, cancel-with-stock-restore, and Fullscreen Tablet Mode.</p></div>
+        <div><h2 class="module-banner-title">Chef's Live Kitchen Display Screen</h2><p class="module-banner-sub">Live multi-device sync, SLA timers, cancel-with-stock-restore, and Fullscreen Tablet Mode.</p></div>
       </div>
       <div class="module-banner-stats">
         <div class="mini-stat"><strong>${state.kots.filter(k => k.status === "new").length}</strong><span>New</span></div>
@@ -1310,6 +1312,7 @@ function advanceKOT(id, nextStatus) {
   if (["cancelled", "billed"].includes(k.status)) return;
   k.status = nextStatus;
   if (nextStatus === "served") {
+    k.servedAt = Date.now();
     const t = state.tables.find(tb => tb.id === k.tableId);
     if (t && k.orderType === "Dine-In") t.status = "billing";
   }
@@ -1319,7 +1322,9 @@ function advanceKOT(id, nextStatus) {
     speakText(`${k.id.replace("-", " ")} ready for ${callTarget}`);
   }
   saveState("kot_status", nextStatus === "ready" ? "ready" : null);
-  showToast(`${id} moved to ${nextStatus.toUpperCase()}`);
+  showToast(nextStatus === "served"
+    ? `${id} served · Revenue +${formatINR(getKotValue(k))}`
+    : `${id} moved to ${nextStatus.toUpperCase()}`);
   render();
 }
 
@@ -1615,6 +1620,7 @@ function renderBilling() {
       </div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <button type="button" class="btn btn-primary btn-sm" onclick="openZReport()">Daily Z-Report</button>
+        <div class="mini-stat"><strong>${formatINR(getServedUnbilledRevenue())}</strong><span>Served (Due)</span></div>
         <div class="mini-stat"><strong>${formatINR(state.bills.reduce((s, b) => s + b.total, 0))}</strong><span>Collected</span></div>
       </div>
     </div>
@@ -2307,14 +2313,16 @@ function generateLocalAIResponse(q) {
   const tax = state.bills.reduce((sum, b) => sum + (b.tax || 0), 0);
   const cgst = +(tax / 2).toFixed(2);
   const sgst = +(tax - cgst).toFixed(2);
-  const running = getOpenRevenue();
+  const servedUnbilled = getServedUnbilledRevenue();
+  const cooking = getInProgressRevenue();
+  const recognized = +(paid + servedUnbilled).toFixed(2);
   const low = getLowStockItems();
   const oos = state.menu.filter(m => !getDishAvailability(m).available).map(m => m.name);
   if (s.includes("weather") || s.includes("temp") || s.includes("rain")) return `Ahmedabad (${weatherInfo.temp}°C · ${weatherInfo.label}):\n• ${weatherInfo.tip}\n• Source: ${weatherInfo.source}`;
-  if (s.includes("revenue") || s.includes("gst") || s.includes("sales")) return `Today's Revenue & GST Summary:\n• Billed (${state.bills.length} bills): ${formatINR(paid)}\n• GST Collected (5%): ${formatINR(tax)} (CGST ${formatINR(cgst)} + SGST ${formatINR(sgst)})\n• Running orders: ${formatINR(running)}\n• Total Projected: ${formatINR(paid + running)}`;
+  if (s.includes("revenue") || s.includes("gst") || s.includes("sales")) return `Today's Revenue & GST Summary:\n• Billed (${state.bills.length} bills): ${formatINR(paid)}\n• Served (awaiting payment): ${formatINR(servedUnbilled)}\n• Today's Revenue (Earned): ${formatINR(recognized)}\n• In Kitchen (cooking/ready): ${formatINR(cooking)}\n• GST Collected (5%): ${formatINR(tax)} (CGST ${formatINR(cgst)} + SGST ${formatINR(sgst)})`;
   if (s.includes("stock") || s.includes("low") || s.includes("86")) return `Low Stock (${low.length}): ${low.map(i => `${i.name} (${i.qty}${i.unit})`).join(", ") || "None"}\n86'd / Blocked Dishes (${oos.length}): ${oos.join(", ") || "All available!"}`;
   if (s.includes("margin") || s.includes("profit")) return "Top Recipe Margins:\n" + [...state.menu].map(m => ({ name: m.name, p: Math.round(((m.price - getRecipeCost(m)) / m.price) * 100) })).sort((a, b) => b.p - a.p).slice(0, 4).map(x => `• ${x.name}: ${x.p}%`).join("\n");
-  return `Live Pulse:\n• Revenue: ${formatINR(paid + running)}\n• Active Tables: ${state.tables.filter(t => t.status !== "free").length}/${state.tables.length}\n• Low Stock: ${low.length} | 86'd: ${oos.length}`;
+  return `Live Pulse:\n• Today's Revenue: ${formatINR(recognized)} (${formatINR(paid)} billed, ${formatINR(servedUnbilled)} served)\n• Active Tables: ${state.tables.filter(t => t.status !== "free").length}/${state.tables.length}\n• Low Stock: ${low.length} | 86'd: ${oos.length}`;
 }
 
 function handleAIChat(e) {

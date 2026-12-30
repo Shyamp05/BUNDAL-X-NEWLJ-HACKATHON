@@ -263,6 +263,27 @@ function getOpenOrderRefs() {
   return refs;
 }
 
+function getKotValue(kot) {
+  return (kot?.items || []).reduce((s, i) => s + Number(i.qty || 0) * Number(i.price || 0), 0);
+}
+
+function getServedUnbilledRevenue() {
+  return state.kots
+    .filter(k => k.status === "served")
+    .reduce((sum, k) => sum + getKotValue(k), 0);
+}
+
+function getInProgressRevenue() {
+  return state.kots
+    .filter(k => k.status === "new" || k.status === "preparing" || k.status === "ready")
+    .reduce((sum, k) => sum + getKotValue(k), 0);
+}
+
+function getRecognizedRevenue() {
+  const paid = state.bills.reduce((s, b) => s + Number(b.total || 0), 0);
+  return +(paid + getServedUnbilledRevenue()).toFixed(2);
+}
+
 function getOpenRevenue() {
   return getOpenOrderRefs().reduce((s, r) => s + r.total, 0);
 }
