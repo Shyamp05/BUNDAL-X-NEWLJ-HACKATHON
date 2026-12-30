@@ -1265,7 +1265,7 @@ function renderKitchen() {
       <div class="module-banner-stats">
         <div class="mini-stat"><strong>${state.kots.filter(k => k.status === "new").length}</strong><span>New</span></div>
         <div class="mini-stat"><strong style="color:${overdue ? "var(--red)" : "var(--green)"}">${overdue}</strong><span>Overdue</span></div>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="toggleFullscreen()">Fullscreen</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="kdsFullscreenBtn" aria-pressed="${Boolean(document.fullscreenElement || document.webkitFullscreenElement)}" onclick="toggleFullscreen()">${(document.fullscreenElement || document.webkitFullscreenElement) ? "Minimize" : "Fullscreen"}</button>
         <button type="button" class="btn btn-primary btn-sm" onclick="openSecondScreen('orders')">Open POS Tab</button>
       </div>
     </div>

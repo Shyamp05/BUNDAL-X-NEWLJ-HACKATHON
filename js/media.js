@@ -445,10 +445,24 @@ function startVoiceCapture(target = "cmd") {
   createAndStartVoiceRec(target);
 }
 
+function updateFullscreenButton() {
+  const btn = document.getElementById("kdsFullscreenBtn");
+  if (!btn) return;
+  const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  btn.textContent = isFull ? "Minimize" : "Fullscreen";
+  btn.setAttribute("aria-pressed", String(isFull));
+}
+
 function toggleFullscreen() {
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen?.().catch(() => {});
+  const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  if (!isFull) {
+    const req = document.documentElement.requestFullscreen?.() || document.documentElement.webkitRequestFullscreen?.();
+    if (req && typeof req.then === "function") req.then(updateFullscreenButton).catch(() => {});
   } else {
-    document.exitFullscreen?.().catch(() => {});
+    const exit = document.exitFullscreen?.() || document.webkitExitFullscreen?.();
+    if (exit && typeof exit.then === "function") exit.then(updateFullscreenButton).catch(() => {});
   }
 }
+
+document.addEventListener("fullscreenchange", updateFullscreenButton);
+document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
