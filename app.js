@@ -20,8 +20,9 @@ let state = loadState();
 let settings = loadSettings();
 let currentView = "overview";
 let currentRole = "owner";
+let guestModeActive = false;
 let guestModeTable = null;
-let guestCart = [];
+let guestCategory = "All";
 let guestSearch = "";
 let guestVegOnly = false;
 
@@ -69,7 +70,83 @@ let aiMessages = [
   }
 ];
 
-// BroadcastChannel + storage multi-tab live sync
+// BroadcastChannel + storage multi-tab live sync + BundalSync multi-device relay
+function updateLiveSyncUI(info) {
+  const data = info || (typeof BundalSync !== "undefined" ? BundalSync.getInfo() : { status: "local", label: "Local Only", room: settings.syncRoom || "spice-route-live", lastSyncTime: "" });
+  const dot = document.getElementById("liveSyncDot");
+  const txt = document.getElementById("liveSyncText");
+  if (dot) {
+    dot.classList.toggle("connecting", data.status === "connecting");
+    dot.classList.toggle("offline", data.status === "local" || data.status === "off");
+  }
+  if (txt) txt.textContent = data.label;
+  const sub = document.getElementById("syncStatusSub");
+  if (sub) {
+    sub.textContent = data.lastSyncTime
+      ? `${data.label} · ${data.lastSyncTime}`
+      : `${data.label} · ${data.room}`;
+  }
+  const guestDot = document.getElementById("guestSyncDot");
+  const guestTxt = document.getElementById("guestSyncText");
+  if (guestDot) {
+    guestDot.classList.toggle("connecting", data.status === "connecting");
+    guestDot.classList.toggle("offline", data.status === "local" || data.status === "off");
+  }
+  if (guestTxt) guestTxt.textContent = data.status === "live" ? "Live Menu" : (data.status === "connecting" ? "Syncing…" : "Offline Menu");
+  const modalSt = document.getElementById("syncModalStatus");
+  if (modalSt) {
+    const color = data.status === "live" ? "var(--green)" : (data.status === "connecting" ? "var(--amber)" : "var(--mute)");
+    modalSt.style.color = color;
+    modalSt.textContent = `${data.label} · Room "${data.room}"${data.lastSyncTime ? ` · Last synced ${data.lastSyncTime}` : ""}. Public TLS relay (no DB, no API key). API keys stay strictly on this device.`;
+  }
+}
+
+function triggerManualSync() {
+  if (typeof BundalSync === "undefined") {
+    showToast("Live sync module unavailable");
+    return;
+  }
+  const roomInp = document.getElementById("setSyncRoom");
+  const enInp = document.getElementById("setSyncEnabled");
+  if (roomInp) settings.syncRoom = BundalSync.sanitizeRoom(roomInp.value);
+  if (enInp) settings.syncEnabled = enInp.checked;
+  saveSettings();
+  BundalSync.reconfigure(settings.syncRoom);
+  const pushed = BundalSync.forcePushCurrent();
+  updateLiveSyncUI();
+  showToast(pushed ? `Synced live to room "${settings.syncRoom}"!` : `Connecting & pushing to room "${settings.syncRoom}"…`);
+}
+
+function applyRemoteSyncPayload(payload) {
+  if (!payload || !payload.state) return;
+  state = normalizeState(payload.state);
+  if (typeof payload.updatedAt === "number") state.updatedAt = payload.updatedAt;
+  if (payload.syncId) state.syncId = String(payload.syncId);
+  saveState(payload.event || "remote_sync", null, { fromRemote: true });
+  if (payload.sound === "new_kot" && soundEnabled) {
+    playKitchenChime("new");
+    showToast("Live Sync: New KOT received from another device!");
+  } else if (payload.sound === "ready" && soundEnabled) {
+    playKitchenChime("ready");
+    showToast("Live Sync: Order ready to serve!");
+  } else if (payload.isFresh && !guestModeActive) {
+    showToast("Live update synced from another device");
+  }
+  updateLiveSyncUI();
+  if (guestModeActive) renderGuestMode();
+  else render();
+}
+
+function initMultiDeviceSync() {
+  if (typeof BundalSync === "undefined") return;
+  BundalSync.start({
+    room: settings.syncRoom || BundalSync.DEFAULT_ROOM,
+    onRemoteState: applyRemoteSyncPayload,
+    onStatus: (info) => updateLiveSyncUI(info)
+  });
+  updateLiveSyncUI();
+}
+
 if (syncChannel) {
   syncChannel.onmessage = (ev) => {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -83,7 +160,7 @@ if (syncChannel) {
     }
     const sub = document.getElementById("syncStatusSub");
     if (sub) sub.textContent = "Synced · " + nowTime();
-    if (guestModeTable) renderGuestMode();
+    if (guestModeActive) renderGuestMode();
     else render();
   };
 }
@@ -91,15 +168,21 @@ if (syncChannel) {
 window.addEventListener("storage", (ev) => {
   if (ev.key === STORAGE_KEY && ev.newValue) {
     state = normalizeState(JSON.parse(ev.newValue));
-    if (guestModeTable) renderGuestMode();
+    if (guestModeActive) renderGuestMode();
     else render();
   }
 });
 
-function buildGuestURL(tableId) {
+function buildGuestURL(tableId = null) {
   const customBase = (state.restaurant.publicUrl || "").trim();
   const base = customBase ? customBase.split("#")[0] : window.location.href.split("#")[0];
-  return `${base}#guest?table=${encodeURIComponent(tableId)}`;
+  const params = [];
+  if (tableId) params.push(`table=${encodeURIComponent(tableId)}`);
+  const defaultRoom = typeof BundalSync !== "undefined" ? BundalSync.DEFAULT_ROOM : "spice-route-live";
+  if (settings.syncRoom && settings.syncRoom !== defaultRoom) {
+    params.push(`s=${encodeURIComponent(settings.syncRoom)}`);
+  }
+  return `${base}#guest${params.length ? "?" + params.join("&") : ""}`;
 }
 
 function openSecondScreen(viewName) {
@@ -328,14 +411,16 @@ function confirmResetDemo() {
     confirmLabel: "Reset Everything",
     danger: true,
     onConfirm: () => {
+      const prevUpdatedAt = Number(state.updatedAt || 0);
       state = structuredClone(SEED_DATA);
+      state.updatedAt = prevUpdatedAt;
       cart = [];
       billingTableId = "";
       billingDiscount = 0;
       scannedBillOverride = null;
       customScanPhoto = "";
       saveState("reset");
-      showToast("Demo data restored across all tabs");
+      showToast("Demo data restored across all devices");
       render();
     }
   });
@@ -361,6 +446,11 @@ function openModal(id) {
     document.getElementById("setRestGstin").value = state.restaurant.gstin;
     document.getElementById("setUpiId").value = state.restaurant.upiId || "spiceroute@upi";
     document.getElementById("setPhone").value = state.restaurant.phone || "";
+    const syncRoomEl = document.getElementById("setSyncRoom");
+    const syncEnEl = document.getElementById("setSyncEnabled");
+    if (syncRoomEl) syncRoomEl.value = settings.syncRoom || (typeof BundalSync !== "undefined" ? BundalSync.DEFAULT_ROOM : "spice-route-live");
+    if (syncEnEl) syncEnEl.checked = settings.syncEnabled !== false;
+    updateLiveSyncUI();
     document.getElementById("setGeminiKey").value = settings.geminiKey || "";
     document.getElementById("setGeminiModel").value = settings.geminiModel || "gemini-3.5-flash-lite";
     document.getElementById("geminiTestStatus").style.color = "var(--mute)";
@@ -492,7 +582,7 @@ function createKOTRecord(tableId, type, items, note = "", meta = {}) {
 // Render Router
 // =====================================================================
 function render() {
-  if (guestModeTable) { renderGuestMode(); return; }
+  if (guestModeActive) { renderGuestMode(); return; }
   document.getElementById("guestRoot").classList.add("hidden");
   document.getElementById("staffShell").classList.remove("hidden");
   applyRoleVisibility();
@@ -691,7 +781,7 @@ function renderTables() {
     <div class="module-banner sky">
       <div class="module-banner-left">
         <img class="module-mascot" src="${BUNDALS_ASSETS.plushies.services}" alt="Floor Bundal" />
-        <div><h2 class="module-banner-title">Live Dining Floor, Reservations &amp; Table QR</h2><p class="module-banner-sub">Tap any table to Order, Reserve, Move KOT, Delete empty table, or open its scannable Guest Self-Order QR.</p></div>
+        <div><h2 class="module-banner-title">Live Dining Floor, Reservations &amp; Table QR</h2><p class="module-banner-sub">Tap any table to Order, Reserve, Move KOT, Delete empty table, or open its scannable view-only Digital Menu QR.</p></div>
       </div>
       <div class="module-banner-stats">
         <div class="mini-stat"><strong>${state.tables.filter(t => t.status === "free").length}</strong><span>Free</span></div>
@@ -884,7 +974,7 @@ function saveQrPublicUrl(tableId) {
   }
   state.restaurant.publicUrl = val;
   saveState("settings");
-  openTableQR(tableId);
+  openTableQR(tableId || null);
   showToast(val ? "QR updated for live public URL!" : "Reverted to current browser URL");
 }
 
@@ -896,6 +986,7 @@ function downloadTableQRPNG(tableId, url) {
     showToast("Link is too long for QR (max 134 chars). Shorten the public URL.");
     return;
   }
+  const hasTable = !!tableId;
   const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
   const blobUrl = URL.createObjectURL(svgBlob);
   const img = new Image();
@@ -919,22 +1010,22 @@ function downloadTableQRPNG(tableId, url) {
     ctx.fillText(state.restaurant.name || "Restaurant", 380, 110);
     ctx.fillStyle = "#E84B35";
     ctx.font = "bold 28px system-ui, -apple-system, sans-serif";
-    ctx.fillText(`TABLE ${tableId} · DIGITAL MENU`, 380, 156);
+    ctx.fillText(hasTable ? `TABLE ${tableId} · DIGITAL MENU` : "ONLINE DIGITAL MENU", 380, 156);
     ctx.drawImage(img, 100, 190, 560, 560);
     ctx.fillStyle = "#252525";
     ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Scan to View Menu & Order", 380, 804);
+    ctx.fillText("Scan to View Full Menu", 380, 804);
     ctx.fillStyle = "#5A524C";
     ctx.font = "18px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Instant kitchen sync · No app download needed", 380, 840);
+    ctx.fillText("View-only digital menu · Ask staff to order", 380, 840);
     URL.revokeObjectURL(blobUrl);
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");
-    a.download = `Table-${tableId}-QR.png`;
+    a.download = hasTable ? `Table-${tableId}-Menu-QR.png` : "Online-Menu-QR.png";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    showToast(`Downloaded Table-${tableId}-QR.png!`);
+    showToast(`Downloaded ${a.download}!`);
   };
   img.onerror = () => {
     URL.revokeObjectURL(blobUrl);
@@ -943,13 +1034,22 @@ function downloadTableQRPNG(tableId, url) {
   img.src = blobUrl;
 }
 
-function openGuestMenuPreview(tableId) {
+function openGuestMenuPreview(tableId = null) {
   closeModal("qrModal");
-  const localUrl = `${window.location.href.split("#")[0]}#guest?table=${encodeURIComponent(tableId)}`;
-  window.open(localUrl, "_blank") || (location.hash = `#guest?table=${encodeURIComponent(tableId)}`);
+  const params = [];
+  if (tableId) params.push(`table=${encodeURIComponent(tableId)}`);
+  const defaultRoom = typeof BundalSync !== "undefined" ? BundalSync.DEFAULT_ROOM : "spice-route-live";
+  if (settings.syncRoom && settings.syncRoom !== defaultRoom) {
+    params.push(`s=${encodeURIComponent(settings.syncRoom)}`);
+  }
+  const hash = `#guest${params.length ? "?" + params.join("&") : ""}`;
+  const localUrl = `${window.location.href.split("#")[0]}${hash}`;
+  window.open(localUrl, "_blank") || (location.hash = hash);
 }
 
-function openTableQR(tableId) {
+function openTableQR(tableId = null) {
+  const hasTable = !!tableId;
+  const safeTableId = hasTable ? escapeHtml(tableId) : "";
   const url = buildGuestURL(tableId);
   const isLocalFile = url.startsWith("file:");
   let qrSvg = "";
@@ -958,34 +1058,35 @@ function openTableQR(tableId) {
     qrSvg = BundalQR.renderSVG(url, 220, "#15171A", "#FFFFFF");
   } catch (e) {
     qrTooLong = true;
-    qrSvg = BundalQR.renderSVG(`#guest?table=${encodeURIComponent(tableId)}`, 220, "#15171A", "#FFFFFF");
+    qrSvg = BundalQR.renderSVG(hasTable ? `#guest?table=${encodeURIComponent(tableId)}` : "#guest", 220, "#15171A", "#FFFFFF");
   }
   const safeUrlAttr = escapeHtml(url);
   const jsUrl = JSON.stringify(url).replace(/"/g, "&quot;");
+  const jsTableArg = hasTable ? `'${safeTableId}'` : "null";
   const statusChip = qrTooLong
     ? `<span class="chip chip-occupied">URL too long — shorten below (max 134 chars)</span>`
     : isLocalFile
       ? `<span class="chip chip-reserved">Local file:// preview — add live URL below for phones</span>`
-      : `<span class="chip chip-free">Real scannable QR ready for guests</span>`;
+      : `<span class="chip chip-free">Real scannable view-only menu QR</span>`;
   document.getElementById("qrModalContent").innerHTML = `
     <div class="card-header" style="margin-bottom:8px;">
-      <h3 class="card-title">Table ${escapeHtml(tableId)} Self-Order QR</h3>
+      <h3 class="card-title">${hasTable ? `Table ${safeTableId} Digital Menu QR` : "Online Menu QR (View Only)"}</h3>
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('qrModal')">Close</button>
     </div>
     <div style="margin-bottom:10px;">${statusChip}</div>
-    <div class="qr-frame" style="margin:0 auto;">${qrSvg}<span style="font-size:11.5px; font-weight:800; margin-top:6px; color:#252525;">${escapeHtml(state.restaurant.name)} · Table ${escapeHtml(tableId)}</span><span style="font-size:10px; font-weight:600; color:#5A524C;">Scan to view menu &amp; order</span></div>
+    <div class="qr-frame" style="margin:0 auto;">${qrSvg}<span style="font-size:11.5px; font-weight:800; margin-top:6px; color:#252525;">${escapeHtml(state.restaurant.name)}${hasTable ? ` · Table ${safeTableId}` : ""}</span><span style="font-size:10px; font-weight:600; color:#5A524C;">Scan to view full menu (ask staff to order)</span></div>
     <div style="font-size:11px; color:var(--mute); word-break:break-all; margin-top:10px; padding:7px 10px; background:var(--surface); border-radius:10px; border:1px solid var(--line);">${safeUrlAttr}</div>
     <div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px;">
-      <button type="button" class="btn btn-accent btn-sm" onclick="downloadTableQRPNG('${escapeHtml(tableId)}', ${jsUrl})">Download PNG</button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="openGuestMenuPreview('${escapeHtml(tableId)}')">Open Guest Menu ↗</button>
+      <button type="button" class="btn btn-accent btn-sm" onclick="downloadTableQRPNG(${jsTableArg}, ${jsUrl})">Download PNG</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openGuestMenuPreview(${jsTableArg})">Preview Menu ↗</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="copyTextSafe(${jsUrl})">Copy Link</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">Print Standee</button>
     </div>
     <div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px; text-align:left;">
       <label for="qrPublicBaseInput" style="display:block; font-size:11.5px; font-weight:700; color:var(--mute); margin-bottom:5px;">Live Public URL (for phone camera scanning)</label>
       <div style="display:flex; gap:6px;">
-        <input class="input" id="qrPublicBaseInput" style="height:36px; font-size:12.5px;" value="${escapeHtml(state.restaurant.publicUrl || "")}" placeholder="https://your-site.netlify.app/" />
-        <button type="button" class="btn btn-ghost btn-sm" onclick="saveQrPublicUrl('${escapeHtml(tableId)}')">Update QR</button>
+        <input class="input" id="qrPublicBaseInput" style="height:36px; font-size:12.5px;" value="${escapeHtml(state.restaurant.publicUrl || "")}" placeholder="https://bundal-x-newlj-hackathon.vercel.app/" />
+        <button type="button" class="btn btn-ghost btn-sm" onclick="saveQrPublicUrl('${safeTableId}')">Update QR</button>
       </div>
     </div>
   `;
@@ -1012,7 +1113,7 @@ function renderOrders() {
     <div class="module-banner rose">
       <div class="module-banner-left">
         <img class="module-mascot" src="${BUNDALS_ASSETS.plushies.retail}" alt="Orders Bundal" />
-        <div><h2 class="module-banner-title">Smart KOT &amp; Voice Order Builder</h2><p class="module-banner-sub">Dishes auto-block ("86'd") when any recipe ingredient runs out. Speak in English. Try <strong>“Two paneer tikka, one garlic naan”</strong>.</p></div>
+        <div><h2 class="module-banner-title">Smart KOT &amp; Voice Order Builder</h2><p class="module-banner-sub">Dishes auto-block ("86'd") when any recipe ingredient runs out. Speak in English. Try <strong>“2 crispy corn chilli 1 paneer butter masala at table no 4”</strong>.</p></div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn btn-primary btn-sm" id="posMicBtn" onclick="startVoiceCapture('pos')">${__voiceKeepAlive ? "Listening… (Tap to Stop)" : "Mic Voice Order"}</button>
@@ -1021,7 +1122,7 @@ function renderOrders() {
     </div>
     <div id="posVoiceStatus" class="weather-strip" style="display:${__voiceKeepAlive || __voiceLiveText ? "flex" : "none"}; margin-bottom:14px; padding:10px 14px; font-size:13px; gap:10px; justify-content:flex-start;">
       <strong>${__voiceKeepAlive ? "Listening live…" : "Last voice input"}</strong>
-      <span>${escapeHtml(__voiceLiveText || "Speak dishes like: 2 paneer butter masala 2 garlic naan")}</span>
+      <span>${escapeHtml(__voiceLiveText || "Speak like: 2 crispy corn chilli 1 paneer butter masala at table no 4")}</span>
     </div>
 
     <div class="pos-layout">
@@ -1302,6 +1403,7 @@ function renderMenu() {
       <div class="module-banner-stats">
         <div class="mini-stat"><strong>${avgMargin}%</strong><span>Avg Margin</span></div>
         <div class="mini-stat"><strong>${state.menu.length}</strong><span>Dishes</span></div>
+        <button type="button" class="btn btn-accent btn-sm" onclick="openTableQR(null)">Online Menu QR</button>
         <button type="button" class="btn btn-primary btn-sm" onclick="openModal('menuModal')">+ Add Dish</button>
       </div>
     </div>
@@ -2254,36 +2356,92 @@ async function askQuickAI(text) {
 }
 
 // =====================================================================
-// 11. GUEST SELF-ORDER QR MODE (#guest?table=T4)
+// 11. READ-ONLY ONLINE DIGITAL MENU QR (#guest or #guest?table=T4)
 // =====================================================================
+function renderGuestDishCard(m) {
+  const avail = getDishAvailability(m, 0);
+  const oos = !avail.available;
+  return `
+    <div class="card guest-dish-card" style="${oos ? "opacity:.68;" : ""}">
+      <div class="guest-dish-left">
+        <img class="guest-dish-thumb ${m.photo ? "" : "is-placeholder"}" loading="lazy" src="${escapeHtml(m.photo || BUNDALS_ASSETS.icons.menu)}" alt="${escapeHtml(m.name)}" onerror="this.onerror=null;this.src='./bundals.com-assets/images/image-52.svg';this.classList.add('is-placeholder');" />
+        <div style="min-width:0;">
+          <div class="menu-item-name"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div>
+          <div class="menu-item-cat">${escapeHtml(m.category)} · ${m.prepMin} min prep</div>
+        </div>
+      </div>
+      <div class="guest-dish-price">
+        <strong>${formatINR(m.price)}</strong>
+        <span class="chip ${oos ? "chip-danger" : "chip-free"}" style="font-size:10.5px; padding:2px 8px;">${oos ? "Sold Out" : "Available"}</span>
+      </div>
+    </div>
+  `;
+}
+
 function renderGuestMode() {
   document.getElementById("staffShell").classList.add("hidden");
   const root = document.getElementById("guestRoot");
   root.classList.remove("hidden");
-  if (!state.tables.some(t => t.id === guestModeTable)) {
-    root.textContent = "This table is unavailable. Please ask staff for a new QR code.";
-    return;
-  }
+  const syncInfo = typeof BundalSync !== "undefined" ? BundalSync.getInfo() : { status: "local", label: "Offline" };
+  const cats = ["All", ...new Set(state.menu.map(m => m.category))];
+  if (!cats.includes(guestCategory)) guestCategory = "All";
   const q = guestSearch.trim().toLowerCase();
   const filtered = state.menu.filter(m => {
+    if (guestCategory !== "All" && m.category !== guestCategory) return false;
     if (guestVegOnly && !m.veg) return false;
     if (q && !m.name.toLowerCase().includes(q) && !m.category.toLowerCase().includes(q)) return false;
     return true;
   });
-  const count = guestCart.reduce((s, i) => s + i.qty, 0);
-  const total = guestCart.reduce((s, i) => s + i.qty * i.price, 0);
+
+  const groupMode = guestCategory === "All" && !q;
+  let listHtml = "";
+  if (!filtered.length) {
+    listHtml = `<div class="card" style="text-align:center; padding:28px 14px; color:var(--mute);">No matching dishes found. Try clearing your filter.</div>`;
+  } else if (groupMode) {
+    const orderedCats = [...new Set(filtered.map(m => m.category))];
+    listHtml = orderedCats.map(cat => {
+      const items = filtered.filter(m => m.category === cat);
+      return `
+        <div class="guest-cat-heading">${escapeHtml(cat)} <span>${items.length} ${items.length === 1 ? "item" : "items"}</span></div>
+        <div class="guest-grid">${items.map(renderGuestDishCard).join("")}</div>
+      `;
+    }).join("");
+  } else {
+    listHtml = `<div class="guest-grid">${filtered.map(renderGuestDishCard).join("")}</div>`;
+  }
+
   root.innerHTML = `
-    <div class="guest-header"><div style="display:flex; align-items:center; gap:10px;"><img src="${BUNDALS_ASSETS.plushies.chef}" alt="Chef" style="width:46px; height:46px; object-fit:contain;" /><div><strong style="font-size:16px; font-family:var(--logo);">${escapeHtml(state.restaurant.name)}</strong><div style="font-size:12px; color:var(--mute);">Self-Order Menu · <strong>Table ${escapeHtml(guestModeTable)}</strong></div></div></div><button type="button" class="btn btn-ghost btn-sm" onclick="exitGuestMode()">Staff OS</button></div>
-    <div style="display:flex; gap:8px; margin-bottom:12px;"><input class="input" id="guestSearchInput" placeholder="Search dishes…" value="${escapeHtml(guestSearch)}" oninput="onGuestSearch(this.value)" /><button type="button" class="pill-tab ${guestVegOnly ? "active" : ""}" onclick="guestVegOnly=!guestVegOnly; renderGuestMode();"><span class="veg-dot"></span> Veg</button></div>
-    <div style="display:flex; flex-direction:column; gap:10px;">
-      ${filtered.map(m => {
-        const inCart = guestCart.find(c => c.menuId === m.id);
-        const avail = getDishAvailability(m, inCart ? inCart.qty : 0);
-        const oos = !inCart && !avail.available;
-        return `<div class="card guest-dish-card" style="${oos ? "opacity:.6;" : ""}"><div class="guest-dish-left"><img class="guest-dish-thumb ${m.photo ? "" : "is-placeholder"}" loading="lazy" src="${escapeHtml(m.photo || BUNDALS_ASSETS.icons.menu)}" alt="${escapeHtml(m.name)}" onerror="this.onerror=null;this.src='./bundals.com-assets/images/image-52.svg';this.classList.add('is-placeholder');" /><div style="min-width:0;"><div class="menu-item-name"><span class="veg-dot ${m.veg ? "" : "nonveg"}"></span>${escapeHtml(m.name)}</div><div class="menu-item-cat">${m.category} · ${m.prepMin} min · <strong>${formatINR(m.price)}</strong>${oos ? ` · <span style="color:var(--red); font-weight:800;">SOLD OUT</span>` : ""}</div></div></div>${inCart ? `<div class="qty-ctrl"><button type="button" class="qty-btn" onclick="guestUpdateQty('${m.id}', -1)">−</button><span style="min-width:18px; text-align:center; font-weight:800;">${inCart.qty}</span><button type="button" class="qty-btn" onclick="guestUpdateQty('${m.id}', 1)" ${!avail.available ? "disabled" : ""}>+</button></div>` : `<button type="button" class="btn ${oos ? "btn-ghost" : "btn-accent"} btn-sm" ${oos ? "disabled" : ""} onclick="guestAdd('${m.id}')">${oos ? "Sold Out" : "+ Add"}</button>`}</div>`;
-      }).join("")}
+    <div class="guest-header">
+      <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+        <img src="${BUNDALS_ASSETS.plushies.chef}" alt="Chef" style="width:46px; height:46px; object-fit:contain; flex-shrink:0;" />
+        <div style="min-width:0;">
+          <strong style="font-size:17px; font-family:var(--logo); display:block;">${escapeHtml(state.restaurant.name)}</strong>
+          <div style="font-size:12px; color:var(--mute);">Digital Menu · View Only${guestModeTable ? ` · <strong>Table ${escapeHtml(guestModeTable)}</strong>` : ""}${state.restaurant.branch ? ` · ${escapeHtml(state.restaurant.branch)}` : ""}</div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        <span class="live-pill" style="font-size:11px; padding:5px 10px;"><span class="live-dot ${syncInfo.status === "connecting" ? "connecting" : (syncInfo.status === "live" ? "" : "offline")}" id="guestSyncDot"></span> <span id="guestSyncText">${syncInfo.status === "live" ? "Live Menu" : (syncInfo.status === "connecting" ? "Syncing…" : "Offline Menu")}</span></span>
+        <button type="button" class="icon-circle-btn" onclick="toggleTheme()" aria-label="Toggle dark mode" title="Toggle Dark/Light">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
     </div>
-    ${count > 0 ? `<div class="guest-cart-bar"><div><strong>${count} items</strong> · ${formatINR(total * 1.05)} incl. GST</div><button type="button" class="btn btn-accent btn-sm" onclick="placeGuestOrder()">Send to Kitchen →</button></div>` : ""}
+    <div class="guest-note-banner">
+      <span>Showing <strong>${filtered.length}</strong> of <strong>${state.menu.length}</strong> dishes · View-only digital menu</span>
+      <span class="chip chip-neutral" style="font-size:11px;">Please ask your server to order</span>
+    </div>
+    <div class="guest-controls">
+      <input class="input" id="guestSearchInput" placeholder="Search dishes or category…" value="${escapeHtml(guestSearch)}" oninput="onGuestSearch(this.value)" />
+      <button type="button" class="pill-tab ${guestVegOnly ? "active" : ""}" style="white-space:nowrap;" onclick="guestVegOnly=!guestVegOnly; renderGuestMode();"><span class="veg-dot"></span> Veg Only</button>
+    </div>
+    <div class="guest-cat-bar">
+      ${cats.map(cat => `<button type="button" class="pill-tab ${guestCategory === cat ? "active" : ""}" style="white-space:nowrap;" onclick="guestCategory=${JSON.stringify(cat).replace(/"/g, "&quot;")}; renderGuestMode();">${escapeHtml(cat)}</button>`).join("")}
+    </div>
+    ${listHtml}
+    <div class="guest-footer">
+      <span>Prices exclude 5% GST · Menu &amp; availability update live</span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="exitGuestMode()">Staff Login</button>
+    </div>
   `;
 }
 
@@ -2295,32 +2453,7 @@ function onGuestSearch(val) {
   if (n) { n.focus(); n.setSelectionRange(pos, pos); }
 }
 
-function guestAdd(id) {
-  const m = state.menu.find(x => x.id === id);
-  if (!m) return;
-  const ex = guestCart.find(c => c.menuId === id);
-  if (!getDishAvailability(m, ex ? ex.qty : 0).available) { showToast("Sorry, item just ran out of stock!"); return; }
-  if (ex) ex.qty++; else guestCart.push({ menuId: m.id, name: m.name, price: m.price, qty: 1 });
-  renderGuestMode();
-}
-
-function guestUpdateQty(id, delta) {
-  const item = guestCart.find(c => c.menuId === id);
-  if (!item) return;
-  if (delta > 0) { const m = state.menu.find(x => x.id === id); if (m && !getDishAvailability(m, item.qty).available) return; }
-  item.qty += delta;
-  if (item.qty <= 0) guestCart = guestCart.filter(c => c.menuId !== id);
-  renderGuestMode();
-}
-
-function placeGuestOrder() {
-  if (!guestCart.length) return;
-  const kot = createKOTRecord(guestModeTable, "Dine-In", guestCart, "Guest QR Self-Order");
-  if (!kot) return showToast("Check your table and item availability. Try reducing quantities.");
-  guestCart = []; showToast(`Order ${kot.id} sent straight to Kitchen!`); renderGuestMode();
-}
-
-function exitGuestMode() { guestModeTable = null; window.location.hash = "#overview"; switchView("overview"); }
+function exitGuestMode() { guestModeActive = false; guestModeTable = null; window.location.hash = "#overview"; handleRouteFromHash(); }
 
 // =====================================================================
 // Event Bindings & Bootstrap
@@ -2368,8 +2501,17 @@ document.getElementById("settingsForm").addEventListener("submit", (e) => {
   state.restaurant.phone = document.getElementById("setPhone").value.trim();
   settings.geminiKey = document.getElementById("setGeminiKey").value.trim();
   settings.geminiModel = document.getElementById("setGeminiModel").value || "gemini-3.5-flash-lite";
-  saveSettings(); saveState("settings"); closeModal("settingsModal");
-  showToast("Settings saved locally"); render();
+  const syncRoomEl = document.getElementById("setSyncRoom");
+  const syncEnEl = document.getElementById("setSyncEnabled");
+  if (syncRoomEl && typeof BundalSync !== "undefined") {
+    settings.syncRoom = BundalSync.sanitizeRoom(syncRoomEl.value);
+  }
+  if (syncEnEl) settings.syncEnabled = syncEnEl.checked;
+  saveSettings(); saveState("settings");
+  if (typeof BundalSync !== "undefined") BundalSync.reconfigure(settings.syncRoom);
+  updateLiveSyncUI();
+  closeModal("settingsModal");
+  showToast("Settings saved & synced"); render();
 });
 
 document.addEventListener("keydown", (e) => {
@@ -2390,13 +2532,24 @@ setInterval(() => {
 
 function handleRouteFromHash() {
   const raw = location.hash.replace("#", "").trim();
+  const hashQuery = raw.includes("?") ? raw.split("?")[1] : "";
+  const urlRoom = new URLSearchParams(hashQuery).get("s") || new URLSearchParams(location.search || "").get("s");
+  if (urlRoom && typeof BundalSync !== "undefined") {
+    const cleanRoom = BundalSync.sanitizeRoom(urlRoom);
+    if (settings.syncRoom !== cleanRoom) {
+      settings.syncRoom = cleanRoom;
+      saveSettings();
+      BundalSync.reconfigure(cleanRoom);
+    }
+  }
   if (raw.startsWith("guest")) {
-    const id = new URLSearchParams(raw.split("?")[1]).get("table")?.toUpperCase() || "T1";
-    if (guestModeTable !== id) guestCart = [];
-    guestModeTable = id;
+    const tblParam = new URLSearchParams(hashQuery).get("table");
+    guestModeActive = true;
+    guestModeTable = tblParam ? tblParam.trim().toUpperCase() : null;
     hideLoginGate();
     renderGuestMode(); return;
   }
+  guestModeActive = false;
   guestModeTable = null;
   const VALID_VIEWS = ["overview", "tables", "orders", "kitchen", "menu", "billing", "khata", "stock", "team", "ai"];
   const authRole = getAuthRole();
@@ -2422,4 +2575,5 @@ function handleRouteFromHash() {
 applyTheme(currentTheme);
 window.addEventListener("hashchange", handleRouteFromHash);
 handleRouteFromHash();
+initMultiDeviceSync();
 loadLiveWeather();

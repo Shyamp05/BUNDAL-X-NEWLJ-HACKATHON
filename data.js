@@ -74,7 +74,7 @@ const BUNDALS_ASSETS = {
     { key: "support", name: "Bundal AI", role: "Voice & Local Copilot", file: "image-6.webp", activeIn: "AI Chat" },
     { key: "payroll", name: "Revenue Bundal", role: "Cashflow & Khata Dues", file: "image-7.webp", activeIn: "Billing · Khata" },
     { key: "services", name: "Floor Bundal", role: "Digital POS & Tables", file: "image-16.webp", activeIn: "Tables · QR" },
-    { key: "retail", name: "Orders Bundal", role: "Cart & Self-Order QR", file: "image-18.webp", activeIn: "KOT Builder" },
+    { key: "retail", name: "Orders Bundal", role: "Cart & Digital Menu QR", file: "image-18.webp", activeIn: "KOT Builder" },
     { key: "ca", name: "Margin Bundal", role: "Food Cost & Tax Audit", file: "image-4.webp", activeIn: "Menu" },
     { key: "tasks", name: "Task Bundal", role: "Say it once · Shifts", file: "image-8.webp", activeIn: "Team & Tasks" },
     { key: "lead", name: "Guest Bundal", role: "CRM & Repeat Diners", file: "image-9.webp", activeIn: "Khata" },
@@ -139,6 +139,8 @@ function minsAgo(m) {
 }
 
 const SEED_DATA = {
+  updatedAt: 0,
+  syncId: "",
   counters: { kot: 107, inv: 84 },
   cancelledCount: 0,
   restaurant: {

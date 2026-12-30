@@ -17,6 +17,39 @@ const CMD_NUMBER_WORDS = {
   das: 10, ten: 10
 };
 
+const TABLE_NUMBER_WORDS = {
+  ...CMD_NUMBER_WORDS,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20
+};
+
+function extractTableMention(normText) {
+  const numWords = Object.keys(TABLE_NUMBER_WORDS).join("|");
+  // Match phrases like "at table no 4", "to table number four", "for table 4", "table #4", "tbl 11", "at t4", "to t 4"
+  const tablePhraseRx = new RegExp(
+    `(?:^|\\s)(?:(?:send|move|assign|for|at|to|on|in)\\s+)?(?:to\\s+)?(?:table|tbl)\\s*(?:no|num|number|hash|know)?\\s*(\\d{1,2}|${numWords})(?=\\s|$)`,
+    "i"
+  );
+  let m = normText.match(tablePhraseRx);
+  let rawNum = null;
+  if (m) {
+    rawNum = m[1].toLowerCase();
+  } else {
+    const shortRx = /(?:^|\s)(?:(?:send|move|assign|for|at|to|on|in)\s+)?t\s*(\d{1,2})(?=\s|$)/i;
+    m = normText.match(shortRx);
+    if (m) rawNum = m[1];
+  }
+  if (!m || !rawNum) {
+    return { tableId: null, explicit: false, stripped: normText.trim() };
+  }
+  const n = TABLE_NUMBER_WORDS[rawNum] !== undefined ? TABLE_NUMBER_WORDS[rawNum] : Number(rawNum);
+  if (!Number.isFinite(n) || n <= 0) {
+    return { tableId: null, explicit: false, stripped: normText.trim() };
+  }
+  const stripped = (normText.slice(0, m.index) + " " + normText.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
+  return { tableId: `T${n}`, explicit: true, stripped };
+}
+
 // Common Speech-to-Text spelling/phonetic normalizations for Indian dishes
 const STT_REPLACEMENTS = [
   [/\bpanner\b/gi, "paneer"],
@@ -32,6 +65,12 @@ const STT_REPLACEMENTS = [
   [/\btika\b/gi, "tikka"],
   [/\bkebab\b/gi, "kabab"],
   [/\bchilli\b/gi, "chilly"],
+  [/\bchili\b/gi, "chilly"],
+  [/\bchilis\b/gi, "chilly"],
+  [/\bchillies\b/gi, "chilly"],
+  [/\btabel\b/gi, "table"],
+  [/\btebal\b/gi, "table"],
+  [/\btb\b/gi, "table"],
   [/\bhyderabadi\b/gi, "hyderabadi"],
   [/\btanduri\b/gi, "tandoori"],
   [/\bgarlic\s+n\b/gi, "garlic naan"],
@@ -140,10 +179,12 @@ function parseCommandIntent(raw) {
     return { kind: "nav", view: navMap[s], label: `Jump to ${navMap[s].toUpperCase()}` };
   }
 
-  const billMatch = s.match(/^(?:bill|invoice|settle)\s+(t\d+)/i);
+  const billMatch = s.match(/^(?:bill|invoice|settle)\s+(.+)$/i);
   if (billMatch) {
-    const tid = billMatch[1].toUpperCase();
-    return { kind: "bill", tableId: tid, label: `Open GST Billing for ${tid}` };
+    const tbl = extractTableMention(billMatch[1]);
+    if (tbl.explicit) {
+      return { kind: "bill", tableId: tbl.tableId, label: `Open GST Billing for ${tbl.tableId}` };
+    }
   }
 
   const restockMatch = s.match(/restock\s+(.+?)\s+(\d+(?:\.\d+)?)/i);
@@ -157,20 +198,24 @@ function parseCommandIntent(raw) {
     return { kind: "error", label: `No stock item matching "${nameQ}"` };
   }
 
-  const resMatch = s.match(/reserve\s+(t\d+)(?:\s+for\s+([a-z0-9 ]+?))?(?:\s+(\d+)\s*guest|\s+at\s+([0-9:apm ]+)|$)/i);
+  const resMatch = s.match(/^reserve\s+(.+)$/i);
   if (resMatch) {
-    const tid = resMatch[1].toUpperCase();
-    const guestName = (resMatch[2] || "Guest").replace(/\b\d+\s*guests?/i, "").trim().replace(/\b\w/g, c => c.toUpperCase()) || "Walk-in";
-    const timeMatch = s.match(/at\s+([0-9:]+(?:\s*[ap]m)?)/i);
-    const cntMatch = s.match(/(\d+)\s*guests?/i);
-    return {
-      kind: "reserve",
-      tableId: tid,
-      guestName,
-      guests: cntMatch ? Number(cntMatch[1]) : 4,
-      time: timeMatch ? timeMatch[1].toUpperCase() : "8:00 PM",
-      label: `Reserve ${tid} for ${guestName} (${timeMatch ? timeMatch[1].toUpperCase() : "8:00 PM"})`
-    };
+    const tbl = extractTableMention(resMatch[1]);
+    if (tbl.explicit) {
+      const rest = tbl.stripped;
+      const guestMatch = rest.match(/for\s+([a-z0-9 ]+?)(?:\s+\d+\s*guests?|\s+at\s+[0-9:apm ]+|$)/i);
+      const guestName = (guestMatch?.[1] || "Guest").replace(/\b\d+\s*guests?/i, "").trim().replace(/\b\w/g, c => c.toUpperCase()) || "Walk-in";
+      const timeMatch = rest.match(/at\s+([0-9:]+(?:\s*[ap]m)?)/i);
+      const cntMatch = rest.match(/(\d+)\s*guests?/i);
+      return {
+        kind: "reserve",
+        tableId: tbl.tableId,
+        guestName,
+        guests: cntMatch ? Number(cntMatch[1]) : 4,
+        time: timeMatch ? timeMatch[1].toUpperCase() : "8:00 PM",
+        label: `Reserve ${tbl.tableId} for ${guestName} (${timeMatch ? timeMatch[1].toUpperCase() : "8:00 PM"})`
+      };
+    }
   }
 
   if (text.toLowerCase().startsWith("task:") || text.toLowerCase().startsWith("assign")) {
@@ -196,9 +241,21 @@ function parseCommandIntent(raw) {
     };
   }
 
-  // Extract table & order type from normalized string, then strip table token before dish matching
-  const tableMatch = s.match(/\b(t(?:[1-9]\d?))\b/i);
-  let work = s.replace(/\b(t(?:[1-9]\d?))\b/gi, " ").replace(/\s+/g, " ").trim();
+  // Extract table phrase ("at table no 4", "to table 4", "table number four", "T4", etc.) BEFORE dish matching
+  // so prepositions like "to" before "table" never get mistaken for qty 2!
+  const tblInfo = extractTableMention(s);
+  let work = tblInfo.stripped;
+  // Also strip any extra duplicate table mention just in case
+  let extraTbl;
+  while ((extraTbl = extractTableMention(work)).explicit) {
+    work = extraTbl.stripped;
+  }
+
+  // Strip trailing order/stop commands & dine-in/takeaway/delivery words from work before dish matching
+  work = work
+    .replace(/\b(send\s+kot|send\s+order|place\s+order|confirm\s+order|order\s+done|stop\s+listening|stop\s+mic|cancel\s+mic|that'?s\s+all|dine\s+in|takeaway|take\s+away|delivery|parcel)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   // Build candidate (phrase -> menuItem) sorted LONGEST-FIRST so "garlic naan" beats "naan"
   const candidates = [];
@@ -247,8 +304,10 @@ function parseCommandIntent(raw) {
       if (["less spicy", "kam teekha", "teekha", "extra spicy"].includes(k)) return;
       if (s.includes(k) && !notes.includes(lbl)) notes.push(lbl);
     });
-    const type = s.includes("delivery") ? "Delivery" : (s.includes("takeaway") || s.includes("parcel")) ? "Takeaway" : "Dine-In";
-    const tid = type === "Dine-In" ? (tableMatch ? tableMatch[1].toUpperCase() : selectedTableId) : null;
+    const type = s.includes("delivery") ? "Delivery" : (s.includes("takeaway") || s.includes("take away") || s.includes("parcel")) ? "Takeaway" : "Dine-In";
+    const explicitTable = tblInfo.explicit && type === "Dine-In";
+    const tid = type === "Dine-In" ? (tblInfo.explicit ? tblInfo.tableId : selectedTableId) : null;
+    const tableMissing = explicitTable && !state.tables.some(t => t.id === tid);
     const targetLabel = type === "Dine-In" ? tid : (type === "Takeaway" ? "Takeaway Counter" : "Delivery Queue");
     const blocked = items.filter(it => {
       const m = state.menu.find(x => x.id === it.menuId);
@@ -257,11 +316,24 @@ function parseCommandIntent(raw) {
     return {
       kind: "kot",
       tableId: tid,
+      explicitTable,
+      tableMissing,
       orderType: type,
       items,
       note: notes.join(", "),
       blocked: blocked.map(b => b.name),
-      label: `${type} KOT → ${targetLabel}: ${items.map(i => `${i.qty}× ${i.name}`).join(", ")}${notes.length ? " (" + notes.join(", ") + ")" : ""}`
+      label: `${type} KOT → ${targetLabel}: ${items.map(i => `${i.qty}× ${i.name}`).join(", ")}${notes.length ? " (" + notes.join(", ") + ")" : ""}${tableMissing ? ` [Table ${tid} not found]` : ""}`
+    };
+  }
+
+  // Standalone table selection phrase like "at table no 4" / "to table 4"
+  if (tblInfo.explicit && !work) {
+    const exists = state.tables.some(t => t.id === tblInfo.tableId);
+    return {
+      kind: "select_table",
+      tableId: tblInfo.tableId,
+      tableMissing: !exists,
+      label: exists ? `Select Table ${tblInfo.tableId}` : `Table ${tblInfo.tableId} not found`
     };
   }
 
@@ -327,7 +399,17 @@ function executeParsedIntent(intent) {
     saveState("task_add");
     return { ok: true, msg: `Assigned task to ${intent.assignee}!`, closeModal: true };
   }
+  if (intent.kind === "select_table") {
+    if (intent.tableMissing) return { ok: false, msg: `Table ${intent.tableId} does not exist.` };
+    orderType = "Dine-In";
+    selectedTableId = intent.tableId;
+    switchView("orders");
+    return { ok: true, msg: `Selected Table ${intent.tableId}`, closeModal: true };
+  }
   if (intent.kind === "kot") {
+    if (intent.tableMissing) {
+      return { ok: false, msg: `Table ${intent.tableId} does not exist. Add it in Tables first.` };
+    }
     if (intent.blocked?.length) {
       return { ok: false, msg: `Blocked — insufficient stock for: ${intent.blocked.join(", ")}. Restock first!` };
     }

@@ -140,7 +140,7 @@ function setVoiceLiveText(text) {
   }
   bar.style.display = "flex";
   const label = __voiceKeepAlive ? "Listening live…" : "Last voice input";
-  bar.innerHTML = `<strong>${label}</strong> <span>${escapeHtml(__voiceLiveText || "Speak dishes like: 2 paneer butter masala 2 garlic naan")}</span>`;
+  bar.innerHTML = `<strong>${label}</strong> <span>${escapeHtml(__voiceLiveText || "Speak like: 2 crispy corn chilli 1 paneer butter masala at table no 4")}</span>`;
 }
 
 function isEnglishVoiceOrder(text) {
@@ -164,11 +164,30 @@ function applySpokenPhraseToCart(transcript) {
   // ALWAYS parse and add dishes FIRST so phrases like "2 paneer butter masala 2 garlic naan done" never drop items
   const intent = parseCommandIntent(raw);
   let addedMsg = "";
-  if (intent && intent.kind === "kot") {
-    if (/\b(t(?:[1-9]\d?))\b/i.test(s) && state.tables.some(t => t.id === intent.tableId)) {
+  if (intent && intent.kind === "select_table") {
+    if (intent.tableMissing) {
+      const msg = `Table ${intent.tableId} not found — keeping ${selectedTableId}`;
+      setVoiceLiveText(msg);
+      showToast(msg);
+    } else {
+      orderType = "Dine-In";
       selectedTableId = intent.tableId;
+      addedMsg = `Selected Table ${selectedTableId}`;
+      setVoiceLiveText(addedMsg);
+      showToast(`${addedMsg} — speak dishes or tap Send KOT`);
+      render();
+      updateVoiceButtonUI();
     }
-    if (intent.orderType && (s.includes("delivery") || s.includes("takeaway") || s.includes("parcel") || s.includes("dine"))) {
+  } else if (intent && intent.kind === "kot") {
+    if (intent.explicitTable) {
+      if (state.tables.some(t => t.id === intent.tableId)) {
+        orderType = "Dine-In";
+        selectedTableId = intent.tableId;
+      } else {
+        showToast(`Table ${intent.tableId} not found — add it in Tables first`);
+      }
+    }
+    if (intent.orderType && (s.includes("delivery") || s.includes("takeaway") || s.includes("take away") || s.includes("parcel") || s.includes("dine"))) {
       orderType = intent.orderType;
     }
     if (intent.note) {
@@ -193,7 +212,7 @@ function applySpokenPhraseToCart(transcript) {
     });
 
     if (added.length) {
-      const target = orderType === "Dine-In" ? selectedTableId : orderType;
+      const target = orderType === "Dine-In" ? `Table ${selectedTableId}` : orderType;
       addedMsg = `Added to ${target}: ${added.join(", ")}`;
       setVoiceLiveText(addedMsg);
       showToast(`${addedMsg} (say more or tap Send KOT)`);
@@ -203,7 +222,7 @@ function applySpokenPhraseToCart(transcript) {
     render();
     updateVoiceButtonUI();
   } else if (!wantsSend && !wantsStop) {
-    showToast(`Heard: "${raw}" — try saying dish name + qty`);
+    showToast(`Heard: "${raw}" — try: 2 crispy corn chilli at table no 4`);
   }
 
   if (wantsSend) {
@@ -238,7 +257,7 @@ function updateVoiceButtonUI() {
   if (bar && __voiceKeepAlive && __voiceTarget === "pos") {
     bar.style.display = "flex";
     if (!__voiceLiveText) {
-      bar.innerHTML = `<strong>Listening live…</strong> <span>Speak dishes like: 2 paneer butter masala 2 garlic naan</span>`;
+      bar.innerHTML = `<strong>Listening live…</strong> <span>Speak like: 2 crispy corn chilli 1 paneer butter masala at table no 4</span>`;
     }
   }
 }
@@ -421,7 +440,7 @@ function startVoiceCapture(target = "cmd") {
   __voiceLastInterim = "";
   __voiceKeepAlive = target === "pos";
   if (target === "pos") {
-    showToast("Mic ON — speak items like '2 paneer butter masala 2 garlic naan'");
+    showToast("Mic ON — try '2 crispy corn chilli 1 paneer butter masala at table no 4'");
   }
   createAndStartVoiceRec(target);
 }

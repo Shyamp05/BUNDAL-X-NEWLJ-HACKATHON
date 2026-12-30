@@ -36,7 +36,9 @@ const ROLE_CONFIG = {
 function defaultSettings() {
   return {
     geminiKey: "",
-    geminiModel: "gemini-3.5-flash-lite"
+    geminiModel: "gemini-3.5-flash-lite",
+    syncEnabled: true,
+    syncRoom: typeof BundalSync !== "undefined" ? BundalSync.DEFAULT_ROOM : "spice-route-live"
   };
 }
 
@@ -48,6 +50,8 @@ function loadSettings() {
       if (!parsed.geminiModel || parsed.geminiModel.startsWith("gemini-2.")) {
         parsed.geminiModel = "gemini-3.5-flash-lite";
       }
+      if (typeof parsed.syncEnabled !== "boolean") parsed.syncEnabled = true;
+      parsed.syncRoom = typeof BundalSync !== "undefined" ? BundalSync.sanitizeRoom(parsed.syncRoom) : (parsed.syncRoom || "spice-route-live");
       return parsed;
     }
   } catch (e) {}
@@ -105,6 +109,8 @@ function normalizeState(parsed) {
   merged.supplierBills = merged.supplierBills || base.supplierBills;
   merged.hourlyBaseline = merged.hourlyBaseline || base.hourlyBaseline;
   merged.cancelledCount = Number(merged.cancelledCount || 0);
+  merged.updatedAt = Number(parsed?.updatedAt || 0);
+  merged.syncId = String(parsed?.syncId || "");
   return merged;
 }
 
@@ -124,11 +130,29 @@ function loadState() {
   return structuredClone(SEED_DATA);
 }
 
-function saveState(eventLabel = "state_update", soundType = null) {
+function saveState(eventLabel = "state_update", soundType = null, opts = {}) {
+  const fromRemote = !!opts.fromRemote;
+  if (!fromRemote) {
+    const nextTs = Math.max(Date.now(), Number(state.updatedAt || 0) + 1);
+    const cid = typeof BundalSync !== "undefined" ? BundalSync.CLIENT_ID : "local";
+    state.updatedAt = nextTs;
+    state.syncId = `${cid}_${nextTs.toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   if (typeof updateBadges === "function") updateBadges();
-  if (syncChannel) {
-    syncChannel.postMessage({ type: eventLabel, sound: soundType, ts: Date.now() });
+  if (!fromRemote) {
+    if (syncChannel) {
+      syncChannel.postMessage({ type: eventLabel, sound: soundType, ts: Date.now() });
+    }
+    if (typeof BundalSync !== "undefined" && typeof BundalSync.publish === "function") {
+      BundalSync.publish({
+        state,
+        updatedAt: state.updatedAt,
+        syncId: state.syncId,
+        event: eventLabel,
+        sound: soundType
+      });
+    }
   }
 }
 

@@ -10,6 +10,7 @@ const ROOT = process.cwd();
 const JS_FILES = [
   "qr.js",
   "data.js",
+  "js/sync.js",
   "js/store.js",
   "js/media.js",
   "js/gemini.js",
@@ -79,7 +80,7 @@ const sandbox = {
 };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const file of ["qr.js", "data.js", "js/store.js", "js/commands.js"]) {
+for (const file of ["qr.js", "data.js", "js/sync.js", "js/store.js", "js/commands.js"]) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), sandbox, { filename: file });
 }
 sandbox.state = sandbox.loadState();
@@ -125,8 +126,55 @@ const p3 = sandbox.parseCommandIntent("delivery 2 masala chaas");
 assert.equal(p3.orderType, "Delivery");
 assert.equal(p3.tableId, null);
 
+// 5d-2. Voice order table-phrase variants ("at table no 4", "to table no 4", "table four", etc.)
+for (const phrase of [
+  "2 crispy corn chilli 1 paneer butter masala at table no 4",
+  "2 crispy corn chilli 1 paneer butter masala to table no 4",
+  "2 crispy corn chili 1 panner butter masala for table number 4",
+  "two crispy corn chilly one paneer butter masala on table four",
+  "table no 4 2 crispy corn chilli 1 paneer butter masala",
+  "2 crispy corn chilli 1 paneer butter masala to t4",
+  "2 crispy corn chilli 1 paneer butter masala at t 4"
+]) {
+  const res = sandbox.parseCommandIntent(phrase);
+  assert.equal(res.kind, "kot", `expected kot for "${phrase}"`);
+  assert.equal(res.tableId, "T4", `expected T4 for "${phrase}"`);
+  assert.equal(res.explicitTable, true, `expected explicitTable for "${phrase}"`);
+  assert.deepEqual(
+    res.items.map(i => [i.name, i.qty]).sort(),
+    [["Butter Paneer Masala", 1], ["Crispy Corn Chilly", 2]],
+    `unexpected items for "${phrase}"`
+  );
+}
+const pStandaloneTbl = sandbox.parseCommandIntent("to table no 4");
+assert.equal(pStandaloneTbl.kind, "select_table");
+assert.equal(pStandaloneTbl.tableId, "T4");
+const pMissingTbl = sandbox.parseCommandIntent("2 crispy corn chilli at table no 99");
+assert.equal(pMissingTbl.tableMissing, true);
+assert.equal(pMissingTbl.tableId, "T99");
+
+// 5d-3. MQTT binary codec roundtrip (zero network)
+const encPub = sandbox.BundalSyncCodec.encodePublish("bundal-os/v1/demo/state", JSON.stringify({ hello: "world", n: 42 }), true);
+const encCon = sandbox.BundalSyncCodec.encodeConnect("client_1", 25);
+const encSub = sandbox.BundalSyncCodec.encodeSubscribe("bundal-os/v1/demo/state", 7);
+assert.equal(encCon[0], 0x10);
+assert.equal(encSub[0], 0x82);
+assert.equal(encPub[0], 0x31);
+const split1 = encPub.subarray(0, 5);
+const split2 = encPub.subarray(5);
+const partRes = sandbox.BundalSyncCodec.decodePackets(split1);
+assert.equal(partRes.packets.length, 0);
+const joined = new Uint8Array(partRes.rest.length + split2.length);
+joined.set(partRes.rest, 0);
+joined.set(split2, partRes.rest.length);
+const fullRes = sandbox.BundalSyncCodec.decodePackets(joined);
+assert.equal(fullRes.packets.length, 1);
+assert.equal(fullRes.packets[0].topic, "bundal-os/v1/demo/state");
+assert.deepEqual(JSON.parse(fullRes.packets[0].text), { hello: "world", n: 42 });
+assert.equal(sandbox.BundalSyncCodec.sanitizeRoom("My Cafe! #1"), "my-cafe-1");
+
 // 5e. QR SVG generation check
 const qrSvg = sandbox.BundalQR.renderSVG("upi://pay?pa=spiceroute@upi&pn=SpiceRoute&am=603.76&cu=INR", 180);
 assert.ok(qrSvg.startsWith("<svg ") && qrSvg.includes("</svg>") && qrSvg.includes("<rect "));
-console.log("PASS: Unit checks (IDs, recipes, 86'd guard, Hinglish/STT parser, QR SVG)");
+console.log("PASS: Unit checks (IDs, recipes, 86'd guard, Hinglish/STT table parser, MQTT codec, QR SVG)");
 console.log("ALL VERIFICATION CHECKS PASSED");
